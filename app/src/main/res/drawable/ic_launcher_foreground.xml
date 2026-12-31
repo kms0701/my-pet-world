@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cute Paw & Heart Icon -->
+    <!-- Main pad -->
+    <path
+        android:fillColor="#FF8FAB"
+        android:pathData="M54,48 C42,48 34,58 36,68 C38,76 46,80 54,80 C62,80 70,76 72,68 C74,58 66,48 54,48 Z" />
+    <!-- Top left toe -->
+    <path
+        android:fillColor="#FF8FAB"
+        android:pathData="M34,42 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+    <!-- Top center-left toe -->
+    <path
+        android:fillColor="#FF8FAB"
+        android:pathData="M47,33 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+    <!-- Top center-right toe -->
+    <path
+        android:fillColor="#FF8FAB"
+        android:pathData="M61,33 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+    <!-- Top right toe -->
+    <path
+        android:fillColor="#FF8FAB"
+        android:pathData="M74,42 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+    <!-- White heart inside main pad -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:pathData="M54,71 C54,71 45,65 45,60 C45,57 47.5,55 50,55 C52,55 53.3,56.2 54,57.5 C54.7,56.2 56,55 58,55 C60.5,55 63,57 63,60 C63,65 54,71 54,71 Z" />
+</vector>

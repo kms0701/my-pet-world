@@ -1,0 +1,218 @@
+package com.kms0701.mypetworld.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.kms0701.mypetworld.audio.SoundEffect
+import com.kms0701.mypetworld.audio.SoundEffectPlayer
+import com.kms0701.mypetworld.data.ActionResult
+import com.kms0701.mypetworld.data.PetGameLogic
+import com.kms0701.mypetworld.data.PetStorageRepository
+import com.kms0701.mypetworld.model.CareEffectType
+import com.kms0701.mypetworld.model.GameSaveState
+import com.kms0701.mypetworld.model.GrowthStage
+import com.kms0701.mypetworld.model.PetSpecies
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+class PetWorldViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = PetStorageRepository(application.applicationContext)
+    private val soundPlayer = SoundEffectPlayer()
+
+    private val _state = MutableStateFlow(GameSaveState())
+    val state: StateFlow<GameSaveState> = _state.asStateFlow()
+
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
+    private val _activeEffect = MutableStateFlow(CareEffectType.NONE)
+    val activeEffect: StateFlow<CareEffectType> = _activeEffect.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow<String?>(null)
+    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+
+    private val _evolvedStage = MutableStateFlow<GrowthStage?>(null)
+    val evolvedStage: StateFlow<GrowthStage?> = _evolvedStage.asStateFlow()
+
+    private var effectClearJob: Job? = null
+    private var bannerClearJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val loaded = repository.loadState()
+            _state.value = loaded
+            soundPlayer.enabled = loaded.soundEnabled
+            _isLoaded.value = true
+            startPeriodicTicker()
+        }
+    }
+
+    private fun startPeriodicTicker() {
+        viewModelScope.launch {
+            while (true) {
+                delay(45_000L)
+                if (_state.value.activePet != null) {
+                    val ticked = PetGameLogic.applyPeriodicTick(_state.value)
+                    commitState(ticked)
+                }
+            }
+        }
+    }
+
+    fun playSound(effect: SoundEffect) {
+        soundPlayer.play(effect)
+    }
+
+    fun toggleSound() {
+        val nextEnabled = !_state.value.soundEnabled
+        soundPlayer.enabled = nextEnabled
+        commitState(_state.value.copy(soundEnabled = nextEnabled))
+        if (nextEnabled) {
+            soundPlayer.play(SoundEffect.TAP)
+        }
+    }
+
+    fun hatchPet(species: PetSpecies, name: String) {
+        val updated = PetGameLogic.hatchNewPet(_state.value, species, name)
+        commitState(updated)
+        showBanner("🎉 ${updated.activePet?.name ?: species.defaultName}이(가) 가족이 되었어요!")
+    }
+
+    fun selectPet(petId: String) {
+        playSound(SoundEffect.TAP)
+        commitState(PetGameLogic.selectActivePet(_state.value, petId))
+    }
+
+    fun renameActivePet(newName: String) {
+        playSound(SoundEffect.TAP)
+        commitState(PetGameLogic.renameActivePet(_state.value, newName))
+        showBanner("✏️ 이름을 변경했어요!")
+    }
+
+    fun feedPet(foodId: String) {
+        val result = PetGameLogic.feedPet(_state.value, foodId)
+        handleActionResult(result, CareEffectType.EATING, SoundEffect.EAT)
+    }
+
+    fun bathePet() {
+        val result = PetGameLogic.bathePet(_state.value)
+        handleActionResult(result, CareEffectType.BATHING, SoundEffect.BATH)
+    }
+
+    fun toggleSleep() {
+        val result = PetGameLogic.toggleSleep(_state.value)
+        val effect = if (result.state.activePet?.isSleeping == true) {
+            CareEffectType.SLEEPING
+        } else {
+            CareEffectType.NONE
+        }
+        handleActionResult(result, effect, SoundEffect.SLEEP)
+    }
+
+    fun petAffection() {
+        val result = PetGameLogic.petAffection(_state.value)
+        handleActionResult(result, CareEffectType.PETTING, SoundEffect.PET_HEART)
+    }
+
+    fun awardMiniGameReward(
+        coinsEarned: Int,
+        expEarned: Int,
+        fruitScore: Int? = null,
+        dodgeScore: Int? = null,
+        memoryMoves: Int? = null,
+        numberGuessWon: Boolean = false
+    ) {
+        val result = PetGameLogic.awardMiniGameReward(
+            state = _state.value,
+            coinsEarned = coinsEarned,
+            expEarned = expEarned,
+            fruitScore = fruitScore,
+            dodgeScore = dodgeScore,
+            memoryMoves = memoryMoves,
+            numberGuessWon = numberGuessWon
+        )
+        handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+    }
+
+    fun buyFood(foodId: String) {
+        val result = PetGameLogic.buyFood(_state.value, foodId)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
+    fun buyOrToggleAccessory(accessoryId: String) {
+        val result = PetGameLogic.buyOrToggleAccessory(_state.value, accessoryId)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
+    fun buyOrSelectRoom(roomId: String) {
+        val result = PetGameLogic.buyOrSelectRoom(_state.value, roomId)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
+    fun dismissEvolutionBanner() {
+        _evolvedStage.value = null
+    }
+
+    private fun handleActionResult(
+        result: ActionResult,
+        effect: CareEffectType,
+        sound: SoundEffect
+    ) {
+        commitState(result.state)
+        if (result.leveledUp) {
+            playSound(SoundEffect.LEVEL_UP)
+            triggerEffect(CareEffectType.LEVEL_UP)
+            if (result.evolvedTo != null) {
+                _evolvedStage.value = result.evolvedTo
+            }
+            showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성! (+30 코인)")
+        } else {
+            playSound(sound)
+            if (effect != CareEffectType.NONE) {
+                triggerEffect(effect)
+            }
+            if (result.message.isNotBlank()) {
+                showBanner(result.message)
+            }
+        }
+    }
+
+    private fun triggerEffect(effect: CareEffectType) {
+        _activeEffect.value = effect
+        effectClearJob?.cancel()
+        effectClearJob = viewModelScope.launch {
+            delay(1700L)
+            _activeEffect.value = CareEffectType.NONE
+        }
+    }
+
+    private fun showBanner(message: String) {
+        _statusBanner.value = message
+        bannerClearJob?.cancel()
+        bannerClearJob = viewModelScope.launch {
+            delay(2600L)
+            _statusBanner.value = null
+        }
+    }
+
+    private fun commitState(newState: GameSaveState) {
+        _state.value = newState
+        viewModelScope.launch {
+            repository.saveState(newState)
+        }
+    }
+}
