@@ -114,6 +114,7 @@ enum class GrowthStage(
 }
 
 enum class PetMood(val label: String, val emoji: String) {
+    SICK("아파요! 치료가 필요해요", "🤒"),
     SLEEPING("꿀잠 자는 중", "💤"),
     HUNGRY("배가 고파요", "🍽️"),
     DIRTY("목욕하고 싶어요", "🫧"),
@@ -172,6 +173,7 @@ data class PetState(
     val energy: Int = 85,
     val happiness: Int = 80,
     val isSleeping: Boolean = false,
+    val isSick: Boolean = false,
     val equippedHatId: String? = null,
     val equippedFaceId: String? = null,
     val equippedNeckId: String? = null
@@ -191,6 +193,7 @@ data class PetState(
 
     val mood: PetMood
         get() = when {
+            isSick -> PetMood.SICK
             isSleeping -> PetMood.SLEEPING
             hunger < 30 -> PetMood.HUNGRY
             cleanliness < 30 -> PetMood.DIRTY
@@ -246,6 +249,7 @@ data class GameSaveState(
     val bestMemoryMoves: Int = 0,
     val numberGuessWins: Int = 0,
     val expBoostCharges: Int = 0,
+    val medicineCount: Int = 1,
     val careStreak: Int = 0,
     val missionFeedCount: Int = 0,
     val missionPetCount: Int = 0,

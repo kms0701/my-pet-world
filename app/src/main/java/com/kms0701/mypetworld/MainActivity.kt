@@ -132,6 +132,7 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                     onBathe = viewModel::bathePet,
                     onToggleSleep = viewModel::toggleSleep,
                     onPetAffection = viewModel::petAffection,
+                    onCurePet = viewModel::curePet,
                     onClaimMission = viewModel::claimMission,
                     onResetMissions = viewModel::resetMissions,
                     onToggleSound = viewModel::toggleSound,
@@ -158,6 +159,7 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                     statusBanner = statusBanner,
                     onBuyFood = viewModel::buyFood,
                     onBuyExpBoost = viewModel::buyExpBoost,
+                    onBuyMedicine = viewModel::buyMedicine,
                     onBuyOrToggleAccessory = viewModel::buyOrToggleAccessory,
                     onBuyOrSelectRoom = viewModel::buyOrSelectRoom
                 )
@@ -172,7 +174,9 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                     onOpenHatchNewEgg = {
                         viewModel.playSound(SoundEffect.TAP)
                         forceHatchScreen = true
-                    }
+                    },
+                    onExportSaveCode = viewModel::exportSaveCode,
+                    onImportSaveCode = viewModel::importSaveCode
                 )
             }
         }

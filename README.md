@@ -25,8 +25,10 @@ Kotlin + Jetpack Compose로 제작된 **세로 화면 전용 100% 오프라인 �
    - 10종 × 5단계(총 50종) 성장 도감 및 다중 펫 관리
    - 레벨업 축하 팝업, 레벨별 코인 보너스 + 모든 상태 +15% 활력 회복, 마일스톤 선물 상자, 펫 칭호 & 레벨 패시브 코인 보너스
    - 🎯 **오늘의 레벨업 미션 3종**, 🔥 **연속 돌보기 콤보**, 상점 ⚡ **EXP 2배 부스터 물약**
-6. **🔊 자동 저장 & 오프라인 효과음**
-   - `DataStore Preferences` 자동 저장
+6. **🔊 자동 저장 · 오프라인 백업/복원 · 시간 경과 시스템**
+   - `DataStore Preferences` 자동 저장 + **오프라인 세이브 코드(`MPW1:...`) 복사/복원** 지원
+   - 앱 종료 후 경과 시간 반영 및 방치 시 🤒 **아픔/💊 치료 루프**
+   - 액션 미니게임 VSync(`withFrameNanos`) 프레임 동기화 + 백그라운드 전환 시 자동 일시정지
    - `AudioTrack` 기반 오프라인 신디사이저 효과음 (음소거 토글 지원)
 
 ## 빌드 및 실행
@@ -35,4 +37,4 @@ Kotlin + Jetpack Compose로 제작된 **세로 화면 전용 100% 오프라인 �
 gradle testDebugUnitTest assembleRelease
 ```
 
-생성된 APK 경로: `app/build/outputs/apk/release/MyPetWorld-v1.2.0-release.apk`
+생성된 APK 경로: `app/build/outputs/apk/release/MyPetWorld-v1.3.0-release.apk`

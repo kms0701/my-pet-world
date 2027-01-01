@@ -309,14 +309,108 @@ object PetGameLogic {
                 hunger = clampStat(pet.hunger - 1)
             )
         } else {
+            val nextHunger = clampStat(pet.hunger - 2)
+            val nextClean = clampStat(pet.cleanliness - 1)
             pet.copy(
-                hunger = clampStat(pet.hunger - 2),
-                cleanliness = clampStat(pet.cleanliness - 1),
+                hunger = nextHunger,
+                cleanliness = nextClean,
                 energy = clampStat(pet.energy - 1),
-                happiness = clampStat(pet.happiness - 1)
+                happiness = clampStat(pet.happiness - 1),
+                isSick = pet.isSick || nextHunger <= 12 || nextClean <= 12
             )
         }
         return updatePet(state, updated).copy(careStreak = 0)
+    }
+
+    fun applyOfflineElapsedTime(state: GameSaveState, nowMillis: Long): Pair<GameSaveState, String?> {
+        val pet = state.activePet ?: return state to null
+        if (state.lastSavedAtMillis <= 0L || nowMillis <= state.lastSavedAtMillis) {
+            return state to null
+        }
+        val elapsedMinutes = ((nowMillis - state.lastSavedAtMillis) / 60_000L).coerceAtMost(24L * 60L)
+        if (elapsedMinutes < 15L) return state to null
+
+        val steps = (elapsedMinutes / 20L).toInt().coerceAtLeast(1)
+        val updated = if (pet.isSleeping) {
+            val nextHunger = clampStat(pet.hunger - steps * 2)
+            pet.copy(
+                energy = clampStat(pet.energy + steps * 8),
+                hunger = nextHunger,
+                cleanliness = clampStat(pet.cleanliness - steps),
+                isSick = pet.isSick || nextHunger <= 15
+            )
+        } else {
+            val nextHunger = clampStat(pet.hunger - steps * 4)
+            val nextClean = clampStat(pet.cleanliness - steps * 3)
+            val nextEnergy = clampStat(pet.energy - steps * 2)
+            val nextHappy = clampStat(pet.happiness - steps * 3)
+            pet.copy(
+                hunger = nextHunger,
+                cleanliness = nextClean,
+                energy = nextEnergy,
+                happiness = nextHappy,
+                isSick = pet.isSick || nextHunger <= 15 || nextClean <= 15
+            )
+        }
+
+        val hours = elapsedMinutes / 60L
+        val mins = elapsedMinutes % 60L
+        val timeText = if (hours > 0) "${hours}시간 ${mins}분" else "${mins}분"
+        val banner = if (updated.isSick) {
+            "🤒 ${timeText} 동안 자리를 비워 ${updated.name}이(가) 아파졌어요! 💊 치료해 주세요."
+        } else if (pet.isSleeping) {
+            "💤 ${timeText} 동안 푹 자고 체력이 회복되었어요!"
+        } else {
+            "🕰️ ${timeText} 만에 돌아오셨네요! ${updated.name}이(가) 기다렸어요."
+        }
+        return updatePet(state, updated).copy(careStreak = 0, lastSavedAtMillis = nowMillis) to banner
+    }
+
+    fun buyMedicine(state: GameSaveState): ActionResult {
+        val price = 45
+        if (state.coins < price) {
+            return ActionResult(state, message = "코인이 부족해요! (${price} 코인 필요)")
+        }
+        return ActionResult(
+            state = state.copy(
+                coins = state.coins - price,
+                medicineCount = state.medicineCount + 1
+            ),
+            message = "💊 펫 구급약 구매 완료! (보유: ${state.medicineCount + 1}개)"
+        )
+    }
+
+    fun curePet(state: GameSaveState): ActionResult {
+        val pet = state.activePet ?: return ActionResult(state)
+        if (!pet.isSick) {
+            return ActionResult(state, message = "${pet.name}은(는) 지금 아주 건강해요!")
+        }
+        val (nextMedicine, nextCoins, usedEmergency) = when {
+            state.medicineCount > 0 -> Triple(state.medicineCount - 1, state.coins, false)
+            state.coins >= 45 -> Triple(0, state.coins - 45, false)
+            else -> Triple(0, state.coins, true) // Free emergency care prevents soft-lock
+        }
+        val curedPet = pet.copy(
+            isSick = false,
+            hunger = clampStat(pet.hunger + 20),
+            cleanliness = clampStat(pet.cleanliness + 20),
+            energy = clampStat(pet.energy + 20),
+            happiness = clampStat(pet.happiness + 25)
+        )
+        val preState = state.copy(medicineCount = nextMedicine, coins = nextCoins)
+        val msg = if (usedEmergency) {
+            "🏥 무료 응급 치료 완료! ${pet.name}이(가) 기운을 차렸어요!"
+        } else {
+            "💊 치료 완료! ${pet.name}이(가) 다시 건강해졌어요!"
+        }
+        return applyProgressWithBoostAndMilestones(
+            state = preState,
+            basePet = curedPet,
+            baseExpGain = 22,
+            baseCoinsEarned = 10,
+            baseMessage = msg,
+            incrementStreak = false
+        )
     }
 
     fun awardMiniGameReward(

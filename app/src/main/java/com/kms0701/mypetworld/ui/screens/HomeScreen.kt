@@ -64,6 +64,7 @@ fun HomeScreen(
     onBathe: () -> Unit,
     onToggleSleep: () -> Unit,
     onPetAffection: () -> Unit,
+    onCurePet: () -> Unit,
     onClaimMission: (String) -> Unit,
     onResetMissions: () -> Unit,
     onToggleSound: () -> Unit,
@@ -270,6 +271,7 @@ fun HomeScreen(
                         species = pet.species,
                         stage = pet.growthStage,
                         isSleeping = pet.isSleeping,
+                        isSick = pet.isSick,
                         activeEffect = activeEffect,
                         hatId = pet.equippedHatId,
                         faceId = pet.equippedFaceId,
@@ -294,6 +296,39 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             textAlign = TextAlign.Center
                         )
+                    }
+                }
+            }
+        }
+
+        if (pet.isSick) {
+            Spacer(Modifier.height(10.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFD6E0))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("🤒 ${pet.name}이(가) 아파요!", fontWeight = FontWeight.ExtraBold, color = DeepCocoa, fontSize = 14.sp)
+                        Text(
+                            text = if (state.medicineCount > 0) "보유 구급약 ${state.medicineCount}개 사용" else "구급약 45코인 (부족 시 무료 응급치료)",
+                            fontSize = 11.sp,
+                            color = WarmGray
+                        )
+                    }
+                    Button(
+                        onClick = onCurePet,
+                        colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("💊 치료하기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }

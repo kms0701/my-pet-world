@@ -29,6 +29,7 @@ fun PetCharacterCanvas(
     species: PetSpecies,
     stage: GrowthStage,
     isSleeping: Boolean = false,
+    isSick: Boolean = false,
     activeEffect: CareEffectType = CareEffectType.NONE,
     hatId: String? = null,
     faceId: String? = null,
@@ -368,7 +369,17 @@ fun PetCharacterCanvas(
                 activeEffect == CareEffectType.EATING ||
                 activeEffect == CareEffectType.LEVEL_UP
 
-            if (isSleeping) {
+            if (isSick) {
+                // Cute dizzy X eyes + forehead sweat drop
+                val d = headRadius * 0.11f
+                drawLine(eyeStrokeColor, Offset(cx - eyeOffsetX - d, eyeY - d), Offset(cx - eyeOffsetX + d, eyeY + d), strokeWidth = unit * 0.05f, cap = StrokeCap.Round)
+                drawLine(eyeStrokeColor, Offset(cx - eyeOffsetX + d, eyeY - d), Offset(cx - eyeOffsetX - d, eyeY + d), strokeWidth = unit * 0.05f, cap = StrokeCap.Round)
+                drawLine(eyeStrokeColor, Offset(cx + eyeOffsetX - d, eyeY - d), Offset(cx + eyeOffsetX + d, eyeY + d), strokeWidth = unit * 0.05f, cap = StrokeCap.Round)
+                drawLine(eyeStrokeColor, Offset(cx + eyeOffsetX + d, eyeY - d), Offset(cx + eyeOffsetX - d, eyeY + d), strokeWidth = unit * 0.05f, cap = StrokeCap.Round)
+                // Blue sweat drop
+                drawCircle(Color(0xFF4EA8DE), radius = headRadius * 0.11f, center = Offset(cx + headRadius * 0.62f, headCenterY - headRadius * 0.42f))
+                drawCircle(Color.White, radius = headRadius * 0.035f, center = Offset(cx + headRadius * 0.59f, headCenterY - headRadius * 0.45f))
+            } else if (isSleeping) {
                 drawArc(
                     color = eyeStrokeColor,
                     startAngle = 15f,

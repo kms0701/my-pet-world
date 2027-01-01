@@ -45,9 +45,19 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             val loaded = repository.loadState()
-            _state.value = loaded
-            soundPlayer.enabled = loaded.soundEnabled
+            val (afterOffline, offlineBanner) = PetGameLogic.applyOfflineElapsedTime(
+                loaded,
+                System.currentTimeMillis()
+            )
+            _state.value = afterOffline
+            soundPlayer.enabled = afterOffline.soundEnabled
             _isLoaded.value = true
+            if (afterOffline != loaded) {
+                repository.saveState(afterOffline)
+            }
+            if (offlineBanner != null) {
+                showBanner(offlineBanner)
+            }
             startPeriodicTicker()
         }
     }
@@ -137,6 +147,40 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         commitState(result.state)
         playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
         if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
+    fun buyMedicine() {
+        val result = PetGameLogic.buyMedicine(_state.value)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
+    fun curePet() {
+        val result = PetGameLogic.curePet(_state.value)
+        handleActionResult(result, CareEffectType.PETTING, SoundEffect.BATH)
+    }
+
+    fun exportSaveCode(): String {
+        return PetStorageRepository.exportSaveCode(_state.value)
+    }
+
+    fun importSaveCode(code: String): Pair<Boolean, String> {
+        val parsed = PetStorageRepository.importSaveCode(code)
+        return parsed.fold(
+            onSuccess = { restored ->
+                commitState(restored)
+                soundPlayer.enabled = restored.soundEnabled
+                playSound(SoundEffect.LEVEL_UP)
+                showBanner("✅ 세이브 데이터를 성공적으로 복원했어요!")
+                true to "복원 완료! (${restored.pets.size}마리 펫 · 🪙 ${restored.coins})"
+            },
+            onFailure = { err ->
+                playSound(SoundEffect.GAME_FAIL)
+                false to (err.message ?: "세이브 코드를 읽을 수 없어요.")
+            }
+        )
     }
 
     fun awardMiniGameReward(

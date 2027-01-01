@@ -131,4 +131,26 @@ class PetGameLogicTest {
         assertNotNull(res.levelUpEvent)
         assertNotNull(res.levelUpEvent!!.milestoneGiftText)
     }
+
+    @Test
+    fun offlineElapsedTime_causesSicknessAndCureRestoresPet() {
+        val startMillis = 1_000_000L
+        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100, medicineCount = 1), PetSpecies.HAMSTER, "햄찌")
+            .copy(lastSavedAtMillis = startMillis)
+
+        // 8 hours offline while awake -> hunger & cleanliness drop low -> becomes sick
+        val eightHoursLater = startMillis + 8L * 60L * 60L * 1000L
+        val (afterOffline, banner) = PetGameLogic.applyOfflineElapsedTime(state, eightHoursLater)
+        assertNotNull(banner)
+        assertTrue(afterOffline.activePet!!.isSick)
+
+        // Cure consumes 1 medicine and clears sickness
+        val cureRes = PetGameLogic.curePet(afterOffline)
+        assertFalse(cureRes.state.activePet!!.isSick)
+        assertEquals(0, cureRes.state.medicineCount)
+
+        // Buy medicine deducts 45 coins
+        val buyRes = PetGameLogic.buyMedicine(cureRes.state)
+        assertEquals(1, buyRes.state.medicineCount)
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,15 +38,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.WarmGray
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.random.Random
 
@@ -57,8 +61,8 @@ private enum class FallingKind(val points: Int, val color: Color) {
 
 private data class FallingItem(
     val id: Int,
-    val x: Float, // 0.08..0.92
-    val y: Float, // 0.0..1.0
+    val x: Float,
+    val y: Float,
     val speed: Float,
     val kind: FallingKind
 )
@@ -74,17 +78,38 @@ fun FruitCatchGame(
     var score by remember { mutableIntStateOf(0) }
     var timeLeft by remember { mutableIntStateOf(25) }
     var isRunning by remember { mutableStateOf(true) }
+    var isPaused by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isRunning) {
-        if (!isRunning) return@LaunchedEffect
-        var nextId = 1
+    // Auto-pause when app goes to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && isRunning) {
+                isPaused = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // VSync frame-synchronized loop with clamped deltaTime
+    LaunchedEffect(isRunning, isPaused) {
+        if (!isRunning || isPaused) return@LaunchedEffect
+        var nextId = (items.maxOfOrNull { it.id } ?: 0) + 1
         var spawnTimer = 0f
         var secAccum = 0f
-        val dt = 0.025f
+        var lastFrameNanos = 0L
 
-        while (isRunning && timeLeft > 0) {
-            delay(25L)
+        while (isRunning && !isPaused && timeLeft > 0) {
+            val frameNanos = withFrameNanos { it }
+            if (lastFrameNanos == 0L) {
+                lastFrameNanos = frameNanos
+                continue
+            }
+            val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            lastFrameNanos = frameNanos
+
             spawnTimer += dt
             secAccum += dt
 
@@ -93,7 +118,7 @@ fun FruitCatchGame(
                 timeLeft = (timeLeft - 1).coerceAtLeast(0)
             }
 
-            if (spawnTimer >= 0.52f) {
+            if (spawnTimer >= 0.50f) {
                 spawnTimer = 0f
                 val roll = Random.nextFloat()
                 val kind = when {
@@ -129,7 +154,7 @@ fun FruitCatchGame(
             }
             items = remaining
         }
-        if (timeLeft <= 0) {
+        if (timeLeft <= 0 && isRunning) {
             isRunning = false
             onPlaySound(SoundEffect.GAME_WIN)
         }
@@ -150,16 +175,26 @@ fun FruitCatchGame(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
-                Text("← 나가기")
+                Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🍎 과일 잡기", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Text("⏱️ ${timeLeft}초", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Text("🍎 과일 잡기", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("⏱️ ${timeLeft}초", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+                if (isRunning) {
+                    OutlinedButton(
+                        onClick = { isPaused = !isPaused },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (isPaused) "▶" else "⏸", fontSize = 12.sp)
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
         Text(
             text = "점수: ${score}점  (좌우로 드래그해서 과일·별을 잡고 폭탄은 피하세요!)",
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = WarmGray
         )
@@ -170,16 +205,16 @@ fun FruitCatchGame(
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
-                .pointerInput(isRunning) {
+                .pointerInput(isRunning, isPaused) {
                     detectDragGestures { change, _ ->
-                        if (isRunning) {
+                        if (isRunning && !isPaused) {
                             playerX = (change.position.x / size.width.toFloat()).coerceIn(0.10f, 0.90f)
                         }
                     }
                 }
-                .pointerInput(isRunning) {
+                .pointerInput(isRunning, isPaused) {
                     detectTapGestures { offset ->
-                        if (isRunning) {
+                        if (isRunning && !isPaused) {
                             playerX = (offset.x / size.width.toFloat()).coerceIn(0.10f, 0.90f)
                         }
                     }
@@ -189,7 +224,6 @@ fun FruitCatchGame(
                 val w = size.width
                 val h = size.height
 
-                // Sky & meadow background
                 drawRect(
                     brush = Brush.verticalGradient(
                         listOf(Color(0xFFCDEFFD), Color(0xFFFFF8F0), Color(0xFFD8F3DC))
@@ -201,14 +235,12 @@ fun FruitCatchGame(
                     size = Size(w, h * 0.12f)
                 )
 
-                // Falling items
                 items.forEach { item ->
                     val cx = item.x * w
                     val cy = item.y * h
                     val r = w * 0.048f
                     drawCircle(item.kind.color, radius = r, center = Offset(cx, cy))
                     if (item.kind == FallingKind.APPLE || item.kind == FallingKind.BERRY) {
-                        // Leaf
                         drawCircle(Color(0xFF52B788), radius = r * 0.35f, center = Offset(cx + r * 0.25f, cy - r * 0.9f))
                     } else if (item.kind == FallingKind.STAR) {
                         drawCircle(Color(0xFFFFF3B0), radius = r * 0.5f, center = Offset(cx, cy))
@@ -217,7 +249,6 @@ fun FruitCatchGame(
                     }
                 }
 
-                // Cute player basket
                 val basketW = w * 0.22f
                 val basketH = h * 0.065f
                 val bx = playerX * w - basketW / 2f
@@ -234,6 +265,44 @@ fun FruitCatchGame(
                     size = Size(basketW + 12f, basketH * 0.32f),
                     cornerRadius = CornerRadius(12f, 12f)
                 )
+            }
+
+            if (isRunning && isPaused) {
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8F0)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("⏸️ 일시정지", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { isPaused = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("▶️ 계속하기", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("나가기")
+                        }
+                    }
+                }
             }
 
             if (!isRunning) {
@@ -282,6 +351,7 @@ fun FruitCatchGame(
                                     timeLeft = 25
                                     playerX = 0.5f
                                     rewardClaimed = false
+                                    isPaused = false
                                     isRunning = true
                                 },
                                 shape = RoundedCornerShape(14.dp)

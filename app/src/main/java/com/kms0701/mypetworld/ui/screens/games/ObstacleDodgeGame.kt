@@ -19,6 +19,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,22 +37,24 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.WarmGray
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.random.Random
 
 private data class RunnerObstacle(
     val id: Int,
-    val x: Float, // 0..1.2
-    val height: Float, // 0.08..0.14
+    val x: Float,
+    val height: Float,
     val isCoin: Boolean = false
 )
 
@@ -68,10 +72,23 @@ fun ObstacleDodgeGame(
     var score by remember { mutableIntStateOf(0) }
     var bonusCoins by remember { mutableIntStateOf(0) }
     var isRunning by remember { mutableStateOf(true) }
+    var isPaused by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
+    // Auto-pause when app goes to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && isRunning) {
+                isPaused = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun jump() {
-        if (!isRunning) return
+        if (!isRunning || isPaused) return
         if (jumpsLeft > 0) {
             velocityY = -0.95f
             jumpsLeft -= 1
@@ -79,15 +96,23 @@ fun ObstacleDodgeGame(
         }
     }
 
-    LaunchedEffect(isRunning) {
-        if (!isRunning) return@LaunchedEffect
-        var nextId = 1
+    // VSync frame-synchronized loop with clamped deltaTime
+    LaunchedEffect(isRunning, isPaused) {
+        if (!isRunning || isPaused) return@LaunchedEffect
+        var nextId = (obstacles.maxOfOrNull { it.id } ?: 0) + 1
         var spawnTimer = 0f
         var scoreAccum = 0f
-        val dt = 0.022f
+        var lastFrameNanos = 0L
 
-        while (isRunning) {
-            delay(22L)
+        while (isRunning && !isPaused) {
+            val frameNanos = withFrameNanos { it }
+            if (lastFrameNanos == 0L) {
+                lastFrameNanos = frameNanos
+                continue
+            }
+            val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            lastFrameNanos = frameNanos
+
             val speed = (0.55f + score * 0.0012f).coerceAtMost(0.95f)
             spawnTimer += dt
             scoreAccum += dt * 15f
@@ -96,7 +121,6 @@ fun ObstacleDodgeGame(
                 scoreAccum -= scoreAccum.toInt()
             }
 
-            // Physics
             velocityY += 2.6f * dt
             petY += velocityY * dt
             if (petY >= groundY) {
@@ -105,7 +129,6 @@ fun ObstacleDodgeGame(
                 jumpsLeft = 2
             }
 
-            // Spawn obstacle or floating coin
             if (spawnTimer >= 1.15f) {
                 spawnTimer = Random.nextFloat() * 0.25f
                 obstacles = obstacles + RunnerObstacle(
@@ -171,16 +194,26 @@ fun ObstacleDodgeGame(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
-                Text("← 나가기")
+                Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🚀 장애물 피하기", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Text("점수: $score", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Text("🚀 장애물 피하기", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("점수: $score", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+                if (isRunning) {
+                    OutlinedButton(
+                        onClick = { isPaused = !isPaused },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (isPaused) "▶" else "⏸", fontSize = 12.sp)
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
         Text(
             text = "화면을 터치해 점프! (2단 점프 가능 · 노란 코인을 모으세요!)",
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = WarmGray
         )
@@ -191,7 +224,7 @@ fun ObstacleDodgeGame(
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
-                .pointerInput(isRunning) {
+                .pointerInput(isRunning, isPaused) {
                     detectTapGestures { jump() }
                 }
         ) {
@@ -200,20 +233,17 @@ fun ObstacleDodgeGame(
                 val h = size.height
                 val gy = h * groundY
 
-                // Pastel sky
                 drawRect(
                     brush = Brush.verticalGradient(
                         listOf(Color(0xFFBDE0FE), Color(0xFFFFF8F0))
                     )
                 )
-                // Ground
                 drawRect(
                     color = Color(0xFF74C69D),
                     topLeft = Offset(0f, gy),
                     size = Size(w, h - gy)
                 )
 
-                // Obstacles & Coins
                 obstacles.forEach { ob ->
                     val ox = ob.x * w
                     if (ob.isCoin) {
@@ -232,15 +262,51 @@ fun ObstacleDodgeGame(
                     }
                 }
 
-                // Runner Pet
                 val px = w * 0.22f
                 val py = petY * h
                 val pr = w * 0.062f
                 drawCircle(Color(0xFFFF8FAB), radius = pr, center = Offset(px, py - pr))
-                // Cute ears & eyes
                 drawCircle(Color(0xFFFF8FAB), radius = pr * 0.42f, center = Offset(px - pr * 0.55f, py - pr * 1.72f))
                 drawCircle(Color(0xFFFF8FAB), radius = pr * 0.42f, center = Offset(px + pr * 0.55f, py - pr * 1.72f))
                 drawCircle(DeepCocoa, radius = pr * 0.16f, center = Offset(px + pr * 0.30f, py - pr * 1.10f))
+            }
+
+            if (isRunning && isPaused) {
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8F0)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("⏸️ 일시정지", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { isPaused = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("▶️ 계속하기", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("나가기")
+                        }
+                    }
+                }
             }
 
             if (!isRunning) {
@@ -291,6 +357,7 @@ fun ObstacleDodgeGame(
                                     score = 0
                                     bonusCoins = 0
                                     rewardClaimed = false
+                                    isPaused = false
                                     isRunning = true
                                 },
                                 shape = RoundedCornerShape(14.dp)

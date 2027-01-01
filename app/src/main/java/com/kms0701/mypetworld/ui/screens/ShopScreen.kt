@@ -51,6 +51,7 @@ fun ShopScreen(
     statusBanner: String?,
     onBuyFood: (String) -> Unit,
     onBuyExpBoost: () -> Unit,
+    onBuyMedicine: () -> Unit,
     onBuyOrToggleAccessory: (String) -> Unit,
     onBuyOrSelectRoom: (String) -> Unit
 ) {
@@ -160,6 +161,14 @@ fun ShopScreen(
                         buttonLabel = "🪙 80",
                         buttonColor = SkyBlue,
                         onClick = onBuyExpBoost
+                    )
+                    ShopRowCard(
+                        emoji = "💊",
+                        title = "펫 구급약",
+                        subtitle = "펫이 아플 때 즉시 치료하고 활력을 회복시켜요!\n현재 보유: ${state.medicineCount}개",
+                        buttonLabel = "🪙 45",
+                        buttonColor = MintGreen,
+                        onClick = onBuyMedicine
                     )
                     GameCatalog.foods.filterNot { it.isUnlimited }.forEach { food ->
                         val ownedCount = state.foodInventory[food.id] ?: 0

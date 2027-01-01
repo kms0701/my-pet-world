@@ -43,6 +43,7 @@ class PetStorageRepository(private val context: Context) {
             root.put("bestMemoryMoves", state.bestMemoryMoves)
             root.put("numberGuessWins", state.numberGuessWins)
             root.put("expBoostCharges", state.expBoostCharges)
+            root.put("medicineCount", state.medicineCount)
             root.put("careStreak", state.careStreak)
             root.put("missionFeedCount", state.missionFeedCount)
             root.put("missionPetCount", state.missionPetCount)
@@ -63,6 +64,7 @@ class PetStorageRepository(private val context: Context) {
                 obj.put("energy", pet.energy)
                 obj.put("happiness", pet.happiness)
                 obj.put("isSleeping", pet.isSleeping)
+                obj.put("isSick", pet.isSick)
                 obj.put("equippedHatId", pet.equippedHatId ?: JSONObject.NULL)
                 obj.put("equippedFaceId", pet.equippedFaceId ?: JSONObject.NULL)
                 obj.put("equippedNeckId", pet.equippedNeckId ?: JSONObject.NULL)
@@ -101,6 +103,7 @@ class PetStorageRepository(private val context: Context) {
                     energy = obj.optInt("energy", 85),
                     happiness = obj.optInt("happiness", 80),
                     isSleeping = obj.optBoolean("isSleeping", false),
+                    isSick = obj.optBoolean("isSick", false),
                     equippedHatId = obj.optNullableString("equippedHatId"),
                     equippedFaceId = obj.optNullableString("equippedFaceId"),
                     equippedNeckId = obj.optNullableString("equippedNeckId")
@@ -132,6 +135,7 @@ class PetStorageRepository(private val context: Context) {
                 bestMemoryMoves = root.optInt("bestMemoryMoves", 0),
                 numberGuessWins = root.optInt("numberGuessWins", 0),
                 expBoostCharges = root.optInt("expBoostCharges", 0),
+                medicineCount = root.optInt("medicineCount", 1),
                 careStreak = root.optInt("careStreak", 0),
                 missionFeedCount = root.optInt("missionFeedCount", 0),
                 missionPetCount = root.optInt("missionPetCount", 0),
@@ -139,6 +143,24 @@ class PetStorageRepository(private val context: Context) {
                 claimedMissionIds = root.optStringSet("claimedMissionIds"),
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)
             )
+        }
+
+        private const val BACKUP_PREFIX = "MPW1:"
+
+        fun exportSaveCode(state: GameSaveState): String {
+            val json = encodeState(state)
+            val encoded = java.util.Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
+            return BACKUP_PREFIX + encoded
+        }
+
+        fun importSaveCode(code: String): Result<GameSaveState> = runCatching {
+            val trimmed = code.trim()
+            require(trimmed.startsWith(BACKUP_PREFIX)) { "올바른 세이브 코드 형식이 아닙니다." }
+            val payload = trimmed.removePrefix(BACKUP_PREFIX)
+            val json = String(java.util.Base64.getDecoder().decode(payload), Charsets.UTF_8)
+            val decoded = decodeState(json)
+            require(decoded.pets.isNotEmpty()) { "복원할 펫 데이터가 없습니다." }
+            decoded
         }
 
         private fun JSONObject.optNullableString(key: String): String? {

@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,12 +58,15 @@ fun CodexScreen(
     state: GameSaveState,
     onSelectPet: (String) -> Unit,
     onRenameActivePet: (String) -> Unit,
-    onOpenHatchNewEgg: () -> Unit
+    onOpenHatchNewEgg: () -> Unit,
+    onExportSaveCode: () -> String,
+    onImportSaveCode: (String) -> Pair<Boolean, String>
 ) {
     val totalEntries = PetSpecies.entries.size * GrowthStage.entries.size
     val unlockedCount = state.unlockedCodex.size
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf(state.activePet?.name ?: "") }
+    var showBackupDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -69,7 +74,19 @@ fun CodexScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("📖 성장 도감 & 내 펫", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("📖 성장 도감 & 내 펫", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+            OutlinedButton(
+                onClick = { showBackupDialog = true },
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("💾 백업/복원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             text = "아기 → 어린이 → 청소년 → 성체 → 전설(Lv.15)까지 모아보세요!",
@@ -282,4 +299,86 @@ fun CodexScreen(
             }
         )
     }
+
+    if (showBackupDialog) {
+        BackupRestoreDialog(
+            onExportSaveCode = onExportSaveCode,
+            onImportSaveCode = onImportSaveCode,
+            onDismiss = { showBackupDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun BackupRestoreDialog(
+    onExportSaveCode: () -> String,
+    onImportSaveCode: (String) -> Pair<Boolean, String>,
+    onDismiss: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    var importText by remember { mutableStateOf("") }
+    var statusText by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("💾 오프라인 백업 & 복원", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "기기 변경이나 앱 재설치 전에 세이브 코드를 복사해 메모장에 보관해 두면 언제든 복원할 수 있어요!",
+                    fontSize = 12.sp,
+                    color = WarmGray
+                )
+                Button(
+                    onClick = {
+                        val code = onExportSaveCode()
+                        clipboard.setText(AnnotatedString(code))
+                        statusText = "📋 세이브 코드가 클립보드에 복사되었습니다!"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("📋 현재 세이브 코드 복사하기", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    label = { Text("세이브 코드 붙여넣기 (MPW1:...)") },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        val (ok, msg) = onImportSaveCode(importText)
+                        statusText = msg
+                        if (ok) importText = ""
+                    },
+                    enabled = importText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("🔄 코드로 데이터 복원하기", fontWeight = FontWeight.Bold)
+                }
+
+                if (statusText != null) {
+                    Text(
+                        text = statusText!!,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepCocoa
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("닫기")
+            }
+        }
+    )
 }
