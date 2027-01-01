@@ -133,14 +133,21 @@ class PetGameLogicTest {
     }
 
     @Test
-    fun offlineElapsedTime_causesSicknessAndCureRestoresPet() {
+    fun offlineElapsedTime_gracePeriodAndLongNeglectWithCure() {
         val startMillis = 1_000_000L
-        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100, medicineCount = 1), PetSpecies.HAMSTER, "햄찌")
+        val state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100, medicineCount = 1), PetSpecies.HAMSTER, "햄찌")
             .copy(lastSavedAtMillis = startMillis)
 
-        // 8 hours offline while awake -> hunger & cleanliness drop low -> becomes sick
-        val eightHoursLater = startMillis + 8L * 60L * 60L * 1000L
-        val (afterOffline, banner) = PetGameLogic.applyOfflineElapsedTime(state, eightHoursLater)
+        // 45 minutes offline -> within 1-hour grace period -> zero decay, no sickness
+        val fortyFiveMinLater = startMillis + 45L * 60L * 1000L
+        val (afterShortBreak, shortBanner) = PetGameLogic.applyOfflineElapsedTime(state, fortyFiveMinLater)
+        assertEquals(state.activePet!!.hunger, afterShortBreak.activePet!!.hunger)
+        assertFalse(afterShortBreak.activePet!!.isSick)
+        assertEquals(null, shortBanner)
+
+        // 18 hours offline while awake -> hunger drops below 15 -> becomes sick
+        val eighteenHoursLater = startMillis + 18L * 60L * 60L * 1000L
+        val (afterOffline, banner) = PetGameLogic.applyOfflineElapsedTime(state, eighteenHoursLater)
         assertNotNull(banner)
         assertTrue(afterOffline.activePet!!.isSick)
 
@@ -152,5 +159,13 @@ class PetGameLogicTest {
         // Buy medicine deducts 45 coins
         val buyRes = PetGameLogic.buyMedicine(cureRes.state)
         assertEquals(1, buyRes.state.medicineCount)
+    }
+
+    @Test
+    fun backupImport_rejectsTamperedOrInvalidPayload() {
+        val forged = "MPW2|H4sIAAAAAAAAA6tWKkktLlGyUlAqS8wpTtVRKi1OLfJMUbJSUMrJTE4tLklNUaoFAL3m6q4hAAAA|deadbeef0000"
+        val res = com.kms0701.mypetworld.data.PetStorageRepository.importBackupBytes(forged.toByteArray())
+        assertTrue(res.isFailure)
+        assertTrue(res.exceptionOrNull()?.message?.contains("변조") == true)
     }
 }

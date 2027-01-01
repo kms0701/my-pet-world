@@ -36,8 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,8 +61,8 @@ fun CodexScreen(
     onSelectPet: (String) -> Unit,
     onRenameActivePet: (String) -> Unit,
     onOpenHatchNewEgg: () -> Unit,
-    onExportSaveCode: () -> String,
-    onImportSaveCode: (String) -> Pair<Boolean, String>
+    onExportBackupBytes: () -> ByteArray,
+    onImportBackupBytes: (ByteArray) -> Pair<Boolean, String>
 ) {
     val totalEntries = PetSpecies.entries.size * GrowthStage.entries.size
     val unlockedCount = state.unlockedCodex.size
@@ -302,8 +304,8 @@ fun CodexScreen(
 
     if (showBackupDialog) {
         BackupRestoreDialog(
-            onExportSaveCode = onExportSaveCode,
-            onImportSaveCode = onImportSaveCode,
+            onExportBackupBytes = onExportBackupBytes,
+            onImportBackupBytes = onImportBackupBytes,
             onDismiss = { showBackupDialog = false }
         )
     }
@@ -311,67 +313,99 @@ fun CodexScreen(
 
 @Composable
 private fun BackupRestoreDialog(
-    onExportSaveCode: () -> String,
-    onImportSaveCode: (String) -> Pair<Boolean, String>,
+    onExportBackupBytes: () -> ByteArray,
+    onImportBackupBytes: (ByteArray) -> Pair<Boolean, String>,
     onDismiss: () -> Unit
 ) {
-    val clipboard = LocalClipboardManager.current
-    var importText by remember { mutableStateOf("") }
+    val context = LocalContext.current
     var statusText by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val result = runCatching {
+                val bytes = onExportBackupBytes()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                } ?: error("파일을 쓸 수 없습니다.")
+            }
+            if (result.isSuccess) {
+                isError = false
+                statusText = "✅ 백업 파일(.mpw) 저장 완료! (무결성 서명 포함)"
+            } else {
+                isError = true
+                statusText = "⚠️ 파일 저장에 실패했습니다. 다시 시도해 주세요."
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bytesResult = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes()
+                } ?: error("파일을 읽을 수 없습니다.")
+            }
+            bytesResult.fold(
+                onSuccess = { bytes ->
+                    val (ok, msg) = onImportBackupBytes(bytes)
+                    isError = !ok
+                    statusText = msg
+                },
+                onFailure = {
+                    isError = true
+                    statusText = "⚠️ 선택한 파일을 열 수 없습니다."
+                }
+            )
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("💾 오프라인 백업 & 복원", fontWeight = FontWeight.ExtraBold) },
+        title = { Text("💾 오프라인 파일 백업 & 복원", fontWeight = FontWeight.ExtraBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "기기 변경이나 앱 재설치 전에 세이브 코드를 복사해 메모장에 보관해 두면 언제든 복원할 수 있어요!",
+                    text = "기기 변경·재설치에 대비해 무결성 서명이 포함된 백업 파일(.mpw)을 스마트폰이나 드라이브에 안전하게 저장·복원할 수 있습니다.",
                     fontSize = 12.sp,
                     color = WarmGray
                 )
                 Button(
-                    onClick = {
-                        val code = onExportSaveCode()
-                        clipboard.setText(AnnotatedString(code))
-                        statusText = "📋 세이브 코드가 클립보드에 복사되었습니다!"
-                    },
+                    onClick = { exportLauncher.launch("MyPetWorld_backup.mpw") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("📋 현재 세이브 코드 복사하기", fontWeight = FontWeight.Bold)
+                    Text("📤 백업 파일(.mpw) 내보내기", fontWeight = FontWeight.Bold)
                 }
 
-                OutlinedTextField(
-                    value = importText,
-                    onValueChange = { importText = it },
-                    label = { Text("세이브 코드 붙여넣기 (MPW1:...)") },
-                    maxLines = 3,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 Button(
-                    onClick = {
-                        val (ok, msg) = onImportSaveCode(importText)
-                        statusText = msg
-                        if (ok) importText = ""
-                    },
-                    enabled = importText.isNotBlank(),
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("🔄 코드로 데이터 복원하기", fontWeight = FontWeight.Bold)
+                    Text("📥 백업 파일(.mpw) 불러오기", fontWeight = FontWeight.Bold)
                 }
 
                 if (statusText != null) {
-                    Text(
-                        text = statusText!!,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DeepCocoa
-                    )
+                    Surface(
+                        color = if (isError) Color(0xFFFFE5EC) else Color(0xFFD8F3DC),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusText!!,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isError) CoralPink else DeepCocoa,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
             }
         },

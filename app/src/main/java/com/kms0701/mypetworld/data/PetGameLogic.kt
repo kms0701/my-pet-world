@@ -322,28 +322,35 @@ object PetGameLogic {
         return updatePet(state, updated).copy(careStreak = 0)
     }
 
+    /**
+     * Offline elapsed time balance:
+     * - 0..59 min: grace period (zero decay, no penalty for short breaks)
+     * - 1..24 hours (awake): per hour -> hunger -4, cleanliness -3, energy -2, happiness -3
+     * - 1..24 hours (sleeping): per hour -> energy +10, hunger -2, cleanliness -1
+     * - Sickness triggers only when hunger <= 15 or cleanliness <= 15 (~16-20h of full neglect)
+     */
     fun applyOfflineElapsedTime(state: GameSaveState, nowMillis: Long): Pair<GameSaveState, String?> {
         val pet = state.activePet ?: return state to null
         if (state.lastSavedAtMillis <= 0L || nowMillis <= state.lastSavedAtMillis) {
             return state to null
         }
         val elapsedMinutes = ((nowMillis - state.lastSavedAtMillis) / 60_000L).coerceAtMost(24L * 60L)
-        if (elapsedMinutes < 15L) return state to null
+        if (elapsedMinutes < 60L) return state to null
 
-        val steps = (elapsedMinutes / 20L).toInt().coerceAtLeast(1)
+        val elapsedHours = (elapsedMinutes / 60L).toInt().coerceAtLeast(1)
         val updated = if (pet.isSleeping) {
-            val nextHunger = clampStat(pet.hunger - steps * 2)
+            val nextHunger = clampStat(pet.hunger - elapsedHours * 2)
             pet.copy(
-                energy = clampStat(pet.energy + steps * 8),
+                energy = clampStat(pet.energy + elapsedHours * 10),
                 hunger = nextHunger,
-                cleanliness = clampStat(pet.cleanliness - steps),
+                cleanliness = clampStat(pet.cleanliness - elapsedHours),
                 isSick = pet.isSick || nextHunger <= 15
             )
         } else {
-            val nextHunger = clampStat(pet.hunger - steps * 4)
-            val nextClean = clampStat(pet.cleanliness - steps * 3)
-            val nextEnergy = clampStat(pet.energy - steps * 2)
-            val nextHappy = clampStat(pet.happiness - steps * 3)
+            val nextHunger = clampStat(pet.hunger - elapsedHours * 4)
+            val nextClean = clampStat(pet.cleanliness - elapsedHours * 3)
+            val nextEnergy = clampStat(pet.energy - elapsedHours * 2)
+            val nextHappy = clampStat(pet.happiness - elapsedHours * 3)
             pet.copy(
                 hunger = nextHunger,
                 cleanliness = nextClean,
@@ -353,15 +360,12 @@ object PetGameLogic {
             )
         }
 
-        val hours = elapsedMinutes / 60L
-        val mins = elapsedMinutes % 60L
-        val timeText = if (hours > 0) "${hours}시간 ${mins}분" else "${mins}분"
         val banner = if (updated.isSick) {
-            "🤒 ${timeText} 동안 자리를 비워 ${updated.name}이(가) 아파졌어요! 💊 치료해 주세요."
+            "🤒 ${elapsedHours}시간 동안 자리를 비워 ${updated.name}이(가) 아파졌어요! 💊 치료해 주세요."
         } else if (pet.isSleeping) {
-            "💤 ${timeText} 동안 푹 자고 체력이 회복되었어요!"
+            "💤 ${elapsedHours}시간 동안 푹 자고 체력이 회복되었어요!"
         } else {
-            "🕰️ ${timeText} 만에 돌아오셨네요! ${updated.name}이(가) 기다렸어요."
+            "🕰️ ${elapsedHours}시간 만에 돌아오셨네요! ${updated.name}이(가) 반가워해요."
         }
         return updatePet(state, updated).copy(careStreak = 0, lastSavedAtMillis = nowMillis) to banner
     }

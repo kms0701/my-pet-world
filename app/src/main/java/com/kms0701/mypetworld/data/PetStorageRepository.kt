@@ -145,22 +145,52 @@ class PetStorageRepository(private val context: Context) {
             )
         }
 
-        private const val BACKUP_PREFIX = "MPW1:"
+        private const val BACKUP_MAGIC = "MPW2|"
+        private const val INTEGRITY_KEY = "MyPetWorld#v1.4#OfflineIntegritySalt!2026"
 
-        fun exportSaveCode(state: GameSaveState): String {
-            val json = encodeState(state)
-            val encoded = java.util.Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
-            return BACKUP_PREFIX + encoded
+        fun exportBackupBytes(state: GameSaveState): ByteArray {
+            val jsonBytes = encodeState(state).toByteArray(Charsets.UTF_8)
+            val compressed = gzipCompress(jsonBytes)
+            val payloadB64 = java.util.Base64.getEncoder().encodeToString(compressed)
+            val sig = computeHmacSha256(compressed)
+            return "$BACKUP_MAGIC$payloadB64|$sig".toByteArray(Charsets.UTF_8)
         }
 
-        fun importSaveCode(code: String): Result<GameSaveState> = runCatching {
-            val trimmed = code.trim()
-            require(trimmed.startsWith(BACKUP_PREFIX)) { "올바른 세이브 코드 형식이 아닙니다." }
-            val payload = trimmed.removePrefix(BACKUP_PREFIX)
-            val json = String(java.util.Base64.getDecoder().decode(payload), Charsets.UTF_8)
+        fun importBackupBytes(bytes: ByteArray): Result<GameSaveState> = runCatching {
+            val text = String(bytes, Charsets.UTF_8).trim()
+            require(text.startsWith(BACKUP_MAGIC)) { "⚠️ 올바른 나만의 펫 월드 백업 파일(.mpw)이 아닙니다." }
+            val parts = text.removePrefix(BACKUP_MAGIC).split("|")
+            require(parts.size == 2) { "⚠️ 백업 파일 형식이 손상되었습니다." }
+
+            val compressed = java.util.Base64.getDecoder().decode(parts[0])
+            val expectedSig = computeHmacSha256(compressed)
+            val actualSig = parts[1]
+            require(java.security.MessageDigest.isEqual(
+                expectedSig.toByteArray(Charsets.UTF_8),
+                actualSig.toByteArray(Charsets.UTF_8)
+            )) { "⚠️ 백업 파일이 변조되었거나 손상되어 복원할 수 없습니다." }
+
+            val json = String(gzipDecompress(compressed), Charsets.UTF_8)
             val decoded = decodeState(json)
-            require(decoded.pets.isNotEmpty()) { "복원할 펫 데이터가 없습니다." }
+            require(decoded.pets.isNotEmpty()) { "⚠️ 복원할 펫 데이터가 비어 있습니다." }
             decoded
+        }
+
+        private fun computeHmacSha256(data: ByteArray): String {
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            val keySpec = javax.crypto.spec.SecretKeySpec(INTEGRITY_KEY.toByteArray(Charsets.UTF_8), "HmacSHA256")
+            mac.init(keySpec)
+            return mac.doFinal(data).joinToString("") { "%02x".format(it) }
+        }
+
+        private fun gzipCompress(input: ByteArray): ByteArray {
+            val bos = java.io.ByteArrayOutputStream()
+            java.util.zip.GZIPOutputStream(bos).use { it.write(input) }
+            return bos.toByteArray()
+        }
+
+        private fun gzipDecompress(input: ByteArray): ByteArray {
+            return java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(input)).use { it.readBytes() }
         }
 
         private fun JSONObject.optNullableString(key: String): String? {

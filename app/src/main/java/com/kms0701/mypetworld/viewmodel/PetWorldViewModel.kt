@@ -162,23 +162,23 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         handleActionResult(result, CareEffectType.PETTING, SoundEffect.BATH)
     }
 
-    fun exportSaveCode(): String {
-        return PetStorageRepository.exportSaveCode(_state.value)
+    fun exportBackupBytes(): ByteArray {
+        return PetStorageRepository.exportBackupBytes(_state.value)
     }
 
-    fun importSaveCode(code: String): Pair<Boolean, String> {
-        val parsed = PetStorageRepository.importSaveCode(code)
+    fun importBackupBytes(bytes: ByteArray): Pair<Boolean, String> {
+        val parsed = PetStorageRepository.importBackupBytes(bytes)
         return parsed.fold(
             onSuccess = { restored ->
                 commitState(restored)
                 soundPlayer.enabled = restored.soundEnabled
                 playSound(SoundEffect.LEVEL_UP)
-                showBanner("✅ 세이브 데이터를 성공적으로 복원했어요!")
+                showBanner("✅ 백업 파일에서 데이터를 안전하게 복원했어요!")
                 true to "복원 완료! (${restored.pets.size}마리 펫 · 🪙 ${restored.coins})"
             },
             onFailure = { err ->
                 playSound(SoundEffect.GAME_FAIL)
-                false to (err.message ?: "세이브 코드를 읽을 수 없어요.")
+                false to (err.message ?: "⚠️ 백업 파일을 읽을 수 없습니다.")
             }
         )
     }

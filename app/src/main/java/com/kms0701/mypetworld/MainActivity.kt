@@ -175,8 +175,8 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                         viewModel.playSound(SoundEffect.TAP)
                         forceHatchScreen = true
                     },
-                    onExportSaveCode = viewModel::exportSaveCode,
-                    onImportSaveCode = viewModel::importSaveCode
+                    onExportBackupBytes = viewModel::exportBackupBytes,
+                    onImportBackupBytes = viewModel::importBackupBytes
                 )
             }
         }
