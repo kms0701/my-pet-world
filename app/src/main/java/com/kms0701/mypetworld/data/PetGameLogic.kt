@@ -256,27 +256,37 @@ object PetGameLogic {
         )
     }
 
-    fun toggleSleep(state: GameSaveState): ActionResult {
+    const val SLEEP_REWARD_COOLDOWN_MS = 10L * 60L * 1000L
+    const val EMERGENCY_CURE_COOLDOWN_MS = 12L * 60L * 60L * 1000L
+
+    fun toggleSleep(state: GameSaveState, nowMillis: Long = System.currentTimeMillis()): ActionResult {
         val pet = state.activePet ?: return ActionResult(state)
         return if (!pet.isSleeping) {
-            val sleeping = pet.copy(
-                isSleeping = true,
-                energy = clampStat(pet.energy + 35),
-                happiness = clampStat(pet.happiness + 6)
-            )
-            applyProgressWithBoostAndMilestones(
-                state = state,
-                basePet = sleeping,
-                baseExpGain = 12,
-                baseCoinsEarned = 4,
-                baseMessage = "💤 포근하게 잠들었어요!",
-                incrementStreak = false
-            )
+            val canClaimReward = state.lastSleepRewardMillis == 0L ||
+                (nowMillis - state.lastSleepRewardMillis) >= SLEEP_REWARD_COOLDOWN_MS
+            if (canClaimReward) {
+                val sleeping = pet.copy(
+                    isSleeping = true,
+                    energy = clampStat(pet.energy + 35),
+                    happiness = clampStat(pet.happiness + 6)
+                )
+                applyProgressWithBoostAndMilestones(
+                    state = state.copy(lastSleepRewardMillis = nowMillis),
+                    basePet = sleeping,
+                    baseExpGain = 12,
+                    baseCoinsEarned = 4,
+                    baseMessage = "💤 포근하게 잠들었어요!",
+                    incrementStreak = false
+                )
+            } else {
+                val sleeping = pet.copy(isSleeping = true)
+                ActionResult(
+                    state = updatePet(state, sleeping),
+                    message = "💤 조용히 쉬고 있어요! (수면 보상은 10분마다 받을 수 있어요)"
+                )
+            }
         } else {
-            val awake = pet.copy(
-                isSleeping = false,
-                energy = clampStat(pet.energy + 15)
-            )
+            val awake = pet.copy(isSleeping = false)
             ActionResult(
                 state = updatePet(state, awake),
                 message = "☀️ 개운하게 일어났어요!"
@@ -384,7 +394,7 @@ object PetGameLogic {
         )
     }
 
-    fun curePet(state: GameSaveState): ActionResult {
+    fun curePet(state: GameSaveState, nowMillis: Long = System.currentTimeMillis()): ActionResult {
         val pet = state.activePet ?: return ActionResult(state)
         if (!pet.isSick) {
             return ActionResult(state, message = "${pet.name}은(는) 지금 아주 건강해요!")
@@ -392,7 +402,19 @@ object PetGameLogic {
         val (nextMedicine, nextCoins, usedEmergency) = when {
             state.medicineCount > 0 -> Triple(state.medicineCount - 1, state.coins, false)
             state.coins >= 45 -> Triple(0, state.coins - 45, false)
-            else -> Triple(0, state.coins, true) // Free emergency care prevents soft-lock
+            else -> {
+                val canUseFree = state.lastEmergencyCureMillis == 0L ||
+                    (nowMillis - state.lastEmergencyCureMillis) >= EMERGENCY_CURE_COOLDOWN_MS
+                if (!canUseFree) {
+                    val remainingHours = ((EMERGENCY_CURE_COOLDOWN_MS - (nowMillis - state.lastEmergencyCureMillis)) / 3_600_000L + 1L)
+                        .coerceAtLeast(1L)
+                    return ActionResult(
+                        state,
+                        message = "⏳ 무료 응급 치료는 ${remainingHours}시간 후 다시 이용할 수 있어요. 미니게임으로 45코인을 모아 구급약을 써보세요!"
+                    )
+                }
+                Triple(0, state.coins, true)
+            }
         }
         val curedPet = pet.copy(
             isSick = false,
@@ -401,9 +423,13 @@ object PetGameLogic {
             energy = clampStat(pet.energy + 20),
             happiness = clampStat(pet.happiness + 25)
         )
-        val preState = state.copy(medicineCount = nextMedicine, coins = nextCoins)
+        val preState = state.copy(
+            medicineCount = nextMedicine,
+            coins = nextCoins,
+            lastEmergencyCureMillis = if (usedEmergency) nowMillis else state.lastEmergencyCureMillis
+        )
         val msg = if (usedEmergency) {
-            "🏥 무료 응급 치료 완료! ${pet.name}이(가) 기운을 차렸어요!"
+            "🏥 무료 응급 치료 완료! (12시간 쿨다운) ${pet.name}이(가) 기운을 차렸어요!"
         } else {
             "💊 치료 완료! ${pet.name}이(가) 다시 건강해졌어요!"
         }

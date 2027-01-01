@@ -49,6 +49,8 @@ class PetStorageRepository(private val context: Context) {
             root.put("missionPetCount", state.missionPetCount)
             root.put("missionGameCount", state.missionGameCount)
             root.put("claimedMissionIds", JSONArray(state.claimedMissionIds.toList()))
+            root.put("lastSleepRewardMillis", state.lastSleepRewardMillis)
+            root.put("lastEmergencyCureMillis", state.lastEmergencyCureMillis)
             root.put("lastSavedAtMillis", state.lastSavedAtMillis)
 
             val petsArr = JSONArray()
@@ -141,30 +143,52 @@ class PetStorageRepository(private val context: Context) {
                 missionPetCount = root.optInt("missionPetCount", 0),
                 missionGameCount = root.optInt("missionGameCount", 0),
                 claimedMissionIds = root.optStringSet("claimedMissionIds"),
+                lastSleepRewardMillis = root.optLong("lastSleepRewardMillis", 0L),
+                lastEmergencyCureMillis = root.optLong("lastEmergencyCureMillis", 0L),
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)
             )
         }
 
-        private const val BACKUP_MAGIC = "MPW2|"
-        private const val INTEGRITY_KEY = "MyPetWorld#v1.4#OfflineIntegritySalt!2026"
+        private const val BACKUP_MAGIC = "MPW2"
+        private const val CURRENT_KEY_VERSION = 1
+        private val INTEGRITY_KEYS = mapOf(
+            1 to "MyPetWorld#v1.4#OfflineIntegritySalt!2026"
+        )
 
         fun exportBackupBytes(state: GameSaveState): ByteArray {
             val jsonBytes = encodeState(state).toByteArray(Charsets.UTF_8)
             val compressed = gzipCompress(jsonBytes)
             val payloadB64 = java.util.Base64.getEncoder().encodeToString(compressed)
-            val sig = computeHmacSha256(compressed)
-            return "$BACKUP_MAGIC$payloadB64|$sig".toByteArray(Charsets.UTF_8)
+            val key = INTEGRITY_KEYS.getValue(CURRENT_KEY_VERSION)
+            val sig = computeHmacSha256(compressed, key)
+            return "$BACKUP_MAGIC|k$CURRENT_KEY_VERSION|$payloadB64|$sig".toByteArray(Charsets.UTF_8)
         }
 
-        fun importBackupBytes(bytes: ByteArray): Result<GameSaveState> = runCatching {
+        fun importBackupBytes(
+            bytes: ByteArray,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Result<GameSaveState> = runCatching {
             val text = String(bytes, Charsets.UTF_8).trim()
-            require(text.startsWith(BACKUP_MAGIC)) { "⚠️ 올바른 나만의 펫 월드 백업 파일(.mpw)이 아닙니다." }
-            val parts = text.removePrefix(BACKUP_MAGIC).split("|")
-            require(parts.size == 2) { "⚠️ 백업 파일 형식이 손상되었습니다." }
+            val parts = text.split("|")
+            require(parts.isNotEmpty() && parts[0] == BACKUP_MAGIC) {
+                "⚠️ 올바른 나만의 펫 월드 백업 파일(.mpw)이 아닙니다."
+            }
 
-            val compressed = java.util.Base64.getDecoder().decode(parts[0])
-            val expectedSig = computeHmacSha256(compressed)
-            val actualSig = parts[1]
+            // Support versioned MPW2|k1|<payload>|<sig> and v1.4 MPW2|<payload>|<sig>
+            val (keyVersion, payloadB64, actualSig) = when (parts.size) {
+                4 -> {
+                    val ver = parts[1].removePrefix("k").toIntOrNull()
+                        ?: error("⚠️ 지원하지 않는 백업 키 버전입니다.")
+                    Triple(ver, parts[2], parts[3])
+                }
+                3 -> Triple(1, parts[1], parts[2])
+                else -> error("⚠️ 백업 파일 형식이 손상되었습니다.")
+            }
+
+            val key = INTEGRITY_KEYS[keyVersion]
+                ?: error("⚠️ 지원하지 않는 백업 키 버전입니다. (k$keyVersion)")
+            val compressed = java.util.Base64.getDecoder().decode(payloadB64)
+            val expectedSig = computeHmacSha256(compressed, key)
             require(java.security.MessageDigest.isEqual(
                 expectedSig.toByteArray(Charsets.UTF_8),
                 actualSig.toByteArray(Charsets.UTF_8)
@@ -173,12 +197,14 @@ class PetStorageRepository(private val context: Context) {
             val json = String(gzipDecompress(compressed), Charsets.UTF_8)
             val decoded = decodeState(json)
             require(decoded.pets.isNotEmpty()) { "⚠️ 복원할 펫 데이터가 비어 있습니다." }
-            decoded
+
+            // Reset clock anchor to restore time so old backups never trigger an offline neglect bomb
+            decoded.copy(lastSavedAtMillis = nowMillis)
         }
 
-        private fun computeHmacSha256(data: ByteArray): String {
+        private fun computeHmacSha256(data: ByteArray, key: String): String {
             val mac = javax.crypto.Mac.getInstance("HmacSHA256")
-            val keySpec = javax.crypto.spec.SecretKeySpec(INTEGRITY_KEY.toByteArray(Charsets.UTF_8), "HmacSHA256")
+            val keySpec = javax.crypto.spec.SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256")
             mac.init(keySpec)
             return mac.doFinal(data).joinToString("") { "%02x".format(it) }
         }

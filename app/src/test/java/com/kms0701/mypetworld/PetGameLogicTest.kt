@@ -162,10 +162,73 @@ class PetGameLogicTest {
     }
 
     @Test
-    fun backupImport_rejectsTamperedOrInvalidPayload() {
-        val forged = "MPW2|H4sIAAAAAAAAA6tWKkktLlGyUlAqS8wpTtVRKi1OLfJMUbJSUMrJTE4tLklNUaoFAL3m6q4hAAAA|deadbeef0000"
+    fun backupImport_rejectsTamperedOrLegacyMpw1Payload() {
+        val forged = "MPW2|k1|H4sIAAAAAAAAA6tWKkktLlGyUlAqS8wpTtVRKi1OLfJMUbJSUMrJTE4tLklNUaoFAL3m6q4hAAAA|deadbeef0000"
         val res = com.kms0701.mypetworld.data.PetStorageRepository.importBackupBytes(forged.toByteArray())
         assertTrue(res.isFailure)
         assertTrue(res.exceptionOrNull()?.message?.contains("변조") == true)
+
+        // Legacy MPW1 format is completely rejected
+        val legacy = "MPW1:eyJjb2lucyI6OTk5OTl9"
+        val legacyRes = com.kms0701.mypetworld.data.PetStorageRepository.importBackupBytes(legacy.toByteArray())
+        assertTrue(legacyRes.isFailure)
+    }
+
+    @Test
+    fun sleepCooldown_preventsInfiniteEnergyAndExpSpam() {
+        val t0 = 10_000_000L
+        var state = PetGameLogic.hatchNewPet(GameSaveState(), PetSpecies.KITTY, "모찌")
+        state = state.copy(pets = state.pets.map { it.copy(energy = 30) })
+
+        // First sleep grants +35 energy & +12 EXP
+        val firstSleep = PetGameLogic.toggleSleep(state, nowMillis = t0)
+        assertEquals(65, firstSleep.state.activePet!!.energy)
+        assertEquals(12, firstSleep.state.activePet!!.exp)
+
+        // Wake up immediately -> no extra free energy
+        val wake = PetGameLogic.toggleSleep(firstSleep.state, nowMillis = t0 + 10_000L)
+        assertEquals(65, wake.state.activePet!!.energy)
+
+        // Sleep again 1 minute later (within 10m cooldown) -> toggles visually, zero extra energy/EXP
+        val secondSleep = PetGameLogic.toggleSleep(wake.state, nowMillis = t0 + 60_000L)
+        assertTrue(secondSleep.state.activePet!!.isSleeping)
+        assertEquals(65, secondSleep.state.activePet!!.energy)
+        assertEquals(12, secondSleep.state.activePet!!.exp)
+    }
+
+    @Test
+    fun emergencyCure_enforces12HourCooldown() {
+        val t0 = 50_000_000L
+        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 0, medicineCount = 0), PetSpecies.PUPPY, "초코")
+        state = state.copy(pets = state.pets.map { it.copy(isSick = true, hunger = 10) })
+
+        // First free emergency cure succeeds
+        val firstCure = PetGameLogic.curePet(state, nowMillis = t0)
+        assertFalse(firstCure.state.activePet!!.isSick)
+
+        // Pet gets sick again 2 hours later with 0 coins & 0 medicine -> blocked by 12h cooldown
+        val sickAgain = firstCure.state.copy(
+            coins = 0,
+            pets = firstCure.state.pets.map { it.copy(isSick = true) }
+        )
+        val blockedCure = PetGameLogic.curePet(sickAgain, nowMillis = t0 + 2L * 3_600_000L)
+        assertTrue(blockedCure.state.activePet!!.isSick)
+
+        // After 12 hours -> free emergency cure succeeds again
+        val allowedCure = PetGameLogic.curePet(sickAgain, nowMillis = t0 + 12L * 3_600_000L)
+        assertFalse(allowedCure.state.activePet!!.isSick)
+    }
+
+    @Test
+    fun restoredState_withResetClock_skipsOldOfflineDecayBomb() {
+        val nowMillis = 200_000_000L
+        val restoredState = PetGameLogic.hatchNewPet(GameSaveState(), PetSpecies.BUNNY, "루비")
+            .copy(lastSavedAtMillis = nowMillis)
+
+        // Immediately checking offline elapsed time after restore -> zero decay, not sick
+        val (afterCheck, banner) = PetGameLogic.applyOfflineElapsedTime(restoredState, nowMillis + 5_000L)
+        assertEquals(restoredState.activePet!!.hunger, afterCheck.activePet!!.hunger)
+        assertFalse(afterCheck.activePet!!.isSick)
+        assertEquals(null, banner)
     }
 }
