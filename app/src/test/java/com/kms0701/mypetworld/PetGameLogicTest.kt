@@ -77,4 +77,15 @@ class PetGameLogicTest {
         state = wakeRes.state
         assertFalse(state.activePet!!.isSleeping)
     }
+
+    @Test
+    fun allTenSpecies_hatchAndUnlockDistinctCodexEntries() {
+        assertEquals(10, PetSpecies.entries.size)
+        var state = GameSaveState()
+        PetSpecies.entries.forEach { species ->
+            state = PetGameLogic.hatchNewPet(state, species, species.defaultName, petId = "id_${species.name}")
+        }
+        assertEquals(10, state.pets.size)
+        assertEquals(10, state.unlockedCodex.size)
+    }
 }

@@ -100,90 +100,148 @@ fun HatchScreen(
                     listOf(Color(0xFFFFF4E6), CreamBackground, Color(0xFFFFEBF0))
                 )
             )
-            .padding(20.dp)
+            .padding(18.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = if (step == HatchStep.CHOOSE_EGG) Arrangement.Top else Arrangement.Center
         ) {
             when (step) {
                 HatchStep.CHOOSE_EGG -> {
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = "🥚 나만의 펫 월드",
-                        fontSize = 28.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = DeepCocoa
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "마음에 드는 알 하나를 골라주세요!\n어떤 귀여운 친구가 태어날까요?",
-                        fontSize = 15.sp,
+                        text = "10종의 귀여운 알 중 하나를 골라주세요!",
+                        fontSize = 14.sp,
                         color = WarmGray,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    PetSpecies.entries.forEach { species ->
-                        val isSelected = selectedSpecies == species
-                        Card(
+                    // Selected egg highlight card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 7.dp)
-                                .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) CoralPink else Color(0xFFEAD8C8),
-                                    shape = RoundedCornerShape(22.dp)
-                                )
-                                .clip(RoundedCornerShape(22.dp))
-                                .clickable {
-                                    onPlaySound(SoundEffect.TAP)
-                                    selectedSpecies = species
-                                    petName = species.defaultName
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) Color(0xFFFFF0F3) else Color.White
-                            ),
-                            shape = RoundedCornerShape(22.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 5.dp else 2.dp)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                EggCanvas(
-                                    species = species,
-                                    crackLevel = 0,
-                                    modifier = Modifier.size(66.dp)
-                                )
-                                Spacer(Modifier.size(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = species.eggTitle,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DeepCocoa
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = species.eggSubtitle,
-                                        fontSize = 13.sp,
-                                        color = WarmGray
-                                    )
-                                }
+                            EggCanvas(
+                                species = selectedSpecies,
+                                crackLevel = 0,
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(Modifier.size(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isSelected) "✅" else "👆",
-                                    fontSize = 22.sp
+                                    text = "${selectedSpecies.emoji} ${selectedSpecies.eggTitle}",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = DeepCocoa
                                 )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = selectedSpecies.eggSubtitle,
+                                    fontSize = 12.sp,
+                                    color = WarmGray
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onPlaySound(SoundEffect.TAP)
+                                    val pick = PetSpecies.entries.random()
+                                    selectedSpecies = pick
+                                    petName = pick.defaultName
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("🎲 랜덤", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(12.dp))
+
+                    // 2-column grid of all 10 eggs
+                    val rows = PetSpecies.entries.chunked(2)
+                    rows.forEach { pair ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { species ->
+                                val isSelected = selectedSpecies == species
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(
+                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                            color = if (isSelected) CoralPink else Color(0xFFEAD8C8),
+                                            shape = RoundedCornerShape(18.dp)
+                                        )
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable {
+                                            onPlaySound(SoundEffect.TAP)
+                                            selectedSpecies = species
+                                            petName = species.defaultName
+                                        },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) Color(0xFFFFF0F3) else Color.White
+                                    ),
+                                    shape = RoundedCornerShape(18.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 1.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        EggCanvas(
+                                            species = species,
+                                            crackLevel = 0,
+                                            modifier = Modifier.size(52.dp)
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${species.emoji} ${species.displayName}",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = DeepCocoa,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = species.eggTitle,
+                                            fontSize = 11.sp,
+                                            color = if (isSelected) CoralPink else WarmGray,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
                             onPlaySound(SoundEffect.TAP)
@@ -196,11 +254,11 @@ fun HatchScreen(
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CoralPink)
                     ) {
-                        Text("이 알로 부화하기!", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("${selectedSpecies.emoji} ${selectedSpecies.eggTitle} 부화하기!", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
 
                     if (canCancel) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = onCancel,
                             modifier = Modifier.fillMaxWidth(),
@@ -209,6 +267,7 @@ fun HatchScreen(
                             Text("돌아가기", color = WarmGray)
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 HatchStep.CRACK_EGG -> {
@@ -368,13 +427,27 @@ fun EggCanvas(
         val h = size.height
         val eggColor = when (species) {
             PetSpecies.PUPPY -> Color(0xFFFFF1D6)
+            PetSpecies.CORGI -> Color(0xFFFFDFB8)
             PetSpecies.KITTY -> Color(0xFFFFD8CC)
+            PetSpecies.TUXEDO_CAT -> Color(0xFFDCE1F5)
             PetSpecies.BUNNY -> Color(0xFFE8D8FF)
+            PetSpecies.HAMSTER -> Color(0xFFFFF0C9)
+            PetSpecies.PANDA -> Color(0xFFE6F7EC)
+            PetSpecies.FOX -> Color(0xFFFFD6BA)
+            PetSpecies.PENGUIN -> Color(0xFFD4F1FF)
+            PetSpecies.CHICK -> Color(0xFFFFF5B8)
         }
         val patternColor = when (species) {
             PetSpecies.PUPPY -> Color(0xFFDDA15E)
+            PetSpecies.CORGI -> Color(0xFFE07A38)
             PetSpecies.KITTY -> Color(0xFFFF8FAB)
+            PetSpecies.TUXEDO_CAT -> Color(0xFF4A4E69)
             PetSpecies.BUNNY -> Color(0xFFB388EB)
+            PetSpecies.HAMSTER -> Color(0xFFD4A373)
+            PetSpecies.PANDA -> Color(0xFF52B788)
+            PetSpecies.FOX -> Color(0xFFF48444)
+            PetSpecies.PENGUIN -> Color(0xFF4EA8DE)
+            PetSpecies.CHICK -> Color(0xFFFFB703)
         }
 
         // Shadow
@@ -391,18 +464,23 @@ fun EggCanvas(
             size = Size(w * 0.64f, h * 0.78f)
         )
 
-        // Egg pattern
+        // Pattern per species
         when (species) {
-            PetSpecies.PUPPY -> {
+            PetSpecies.PUPPY, PetSpecies.HAMSTER, PetSpecies.PANDA -> {
                 drawCircle(patternColor, radius = w * 0.08f, center = Offset(w * 0.38f, h * 0.36f))
                 drawCircle(patternColor, radius = w * 0.06f, center = Offset(w * 0.62f, h * 0.52f))
                 drawCircle(patternColor, radius = w * 0.05f, center = Offset(w * 0.42f, h * 0.66f))
             }
-            PetSpecies.KITTY -> {
-                drawOval(patternColor.copy(alpha = 0.7f), Offset(w * 0.24f, h * 0.36f), Size(w * 0.52f, h * 0.09f))
-                drawOval(patternColor.copy(alpha = 0.7f), Offset(w * 0.22f, h * 0.56f), Size(w * 0.56f, h * 0.09f))
+            PetSpecies.KITTY, PetSpecies.CORGI, PetSpecies.FOX -> {
+                drawOval(patternColor.copy(alpha = 0.72f), Offset(w * 0.24f, h * 0.36f), Size(w * 0.52f, h * 0.09f))
+                drawOval(patternColor.copy(alpha = 0.72f), Offset(w * 0.22f, h * 0.56f), Size(w * 0.56f, h * 0.09f))
             }
-            PetSpecies.BUNNY -> {
+            PetSpecies.PENGUIN, PetSpecies.CHICK -> {
+                drawCircle(patternColor.copy(alpha = 0.7f), radius = w * 0.065f, center = Offset(w * 0.50f, h * 0.36f))
+                drawCircle(patternColor.copy(alpha = 0.7f), radius = w * 0.065f, center = Offset(w * 0.38f, h * 0.56f))
+                drawCircle(patternColor.copy(alpha = 0.7f), radius = w * 0.065f, center = Offset(w * 0.62f, h * 0.56f))
+            }
+            PetSpecies.BUNNY, PetSpecies.TUXEDO_CAT -> {
                 drawCircle(patternColor, radius = w * 0.07f, center = Offset(w * 0.46f, h * 0.44f))
                 drawCircle(patternColor, radius = w * 0.07f, center = Offset(w * 0.56f, h * 0.44f))
                 drawCircle(patternColor, radius = w * 0.06f, center = Offset(w * 0.51f, h * 0.50f))

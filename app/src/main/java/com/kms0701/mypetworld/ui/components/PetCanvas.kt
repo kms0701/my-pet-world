@@ -61,7 +61,6 @@ fun PetCharacterCanvas(
         val h = size.height
         val cx = w / 2f
 
-        // Stage scale factor: Baby is smallest & rounder, Adult is largest & majestic
         val stageScale = when (stage) {
             GrowthStage.BABY -> 0.78f
             GrowthStage.CHILD -> 0.88f
@@ -74,22 +73,43 @@ fun PetCharacterCanvas(
         val bodyCenterY = h * 0.64f + floatOffset
         val headCenterY = bodyCenterY - unit * (if (stage == GrowthStage.BABY) 0.70f else 0.84f)
 
-        // Colors per species (or silhouette)
         val primaryColor = if (silhouetteMode) {
             Color(0xFF8C7E74)
         } else when (species) {
             PetSpecies.PUPPY -> Color(0xFFE6B17E)
+            PetSpecies.CORGI -> Color(0xFFE79A53)
             PetSpecies.KITTY -> Color(0xFFFFCBA4)
+            PetSpecies.TUXEDO_CAT -> Color(0xFF3E3E4E)
             PetSpecies.BUNNY -> Color(0xFFFFF5F7)
+            PetSpecies.HAMSTER -> Color(0xFFF3C98B)
+            PetSpecies.PANDA -> Color(0xFFFFFDF9)
+            PetSpecies.FOX -> Color(0xFFF48444)
+            PetSpecies.PENGUIN -> Color(0xFF457B9D)
+            PetSpecies.CHICK -> Color(0xFFFFE066)
         }
+
         val secondaryColor = if (silhouetteMode) {
             Color(0xFF776A61)
         } else when (species) {
             PetSpecies.PUPPY -> Color(0xFF9C6644)
+            PetSpecies.CORGI -> Color(0xFFD67D3E)
             PetSpecies.KITTY -> Color(0xFFF4A261)
+            PetSpecies.TUXEDO_CAT -> Color(0xFF282834)
             PetSpecies.BUNNY -> Color(0xFFFFC2D1)
+            PetSpecies.HAMSTER -> Color(0xFFE0A458)
+            PetSpecies.PANDA -> Color(0xFF2F2F38)
+            PetSpecies.FOX -> Color(0xFFD9652B)
+            PetSpecies.PENGUIN -> Color(0xFF2B5975)
+            PetSpecies.CHICK -> Color(0xFFFFC933)
         }
-        val bellyColor = if (silhouetteMode) Color(0xFF9B8E84) else Color(0xFFFFF8F0)
+
+        val bellyColor = if (silhouetteMode) {
+            Color(0xFF9B8E84)
+        } else when (species) {
+            PetSpecies.CHICK -> Color(0xFFFFF3B0)
+            else -> Color(0xFFFFFBF5)
+        }
+
         val outlineColor = if (silhouetteMode) Color(0xFF6B5E55) else Color(0xFF4A3728)
 
         // Ground shadow
@@ -108,20 +128,53 @@ fun PetCharacterCanvas(
             )
         }
 
-        // Tail behind body
-        drawPetTail(
-            species = species,
-            cx = cx,
-            bodyY = bodyCenterY,
-            unit = unit,
-            wag = bounce,
-            color = secondaryColor,
-            outline = outlineColor
-        )
+        // Tail behind body (for non-bird species)
+        if (species != PetSpecies.PENGUIN && species != PetSpecies.CHICK) {
+            drawPetTail(
+                species = species,
+                cx = cx,
+                bodyY = bodyCenterY,
+                unit = unit,
+                wag = bounce,
+                color = secondaryColor,
+                outline = outlineColor,
+                silhouetteMode = silhouetteMode
+            )
+        }
 
         // Body
         val bodyW = unit * (if (stage == GrowthStage.BABY) 1.24f else 1.38f)
         val bodyH = unit * (if (stage == GrowthStage.BABY) 1.02f else 1.22f)
+
+        // Side wings for Penguin & Chick
+        if (species == PetSpecies.PENGUIN || species == PetSpecies.CHICK) {
+            val flap = (bounce - 0.5f) * unit * 0.14f
+            val wingW = unit * 0.36f
+            val wingH = unit * 0.62f
+            drawOval(
+                color = primaryColor,
+                topLeft = Offset(cx - bodyW * 0.64f, bodyCenterY - bodyH * 0.18f + flap),
+                size = Size(wingW, wingH)
+            )
+            drawOval(
+                color = outlineColor,
+                topLeft = Offset(cx - bodyW * 0.64f, bodyCenterY - bodyH * 0.18f + flap),
+                size = Size(wingW, wingH),
+                style = Stroke(width = unit * 0.045f)
+            )
+            drawOval(
+                color = primaryColor,
+                topLeft = Offset(cx + bodyW * 0.64f - wingW, bodyCenterY - bodyH * 0.18f + flap),
+                size = Size(wingW, wingH)
+            )
+            drawOval(
+                color = outlineColor,
+                topLeft = Offset(cx + bodyW * 0.64f - wingW, bodyCenterY - bodyH * 0.18f + flap),
+                size = Size(wingW, wingH),
+                style = Stroke(width = unit * 0.045f)
+            )
+        }
+
         drawOval(
             color = primaryColor,
             topLeft = Offset(cx - bodyW / 2f, bodyCenterY - bodyH / 2f),
@@ -133,26 +186,43 @@ fun PetCharacterCanvas(
             size = Size(bodyW, bodyH),
             style = Stroke(width = unit * 0.055f)
         )
+
         // Belly patch
         drawOval(
             color = bellyColor,
-            topLeft = Offset(cx - bodyW * 0.30f, bodyCenterY - bodyH * 0.22f),
-            size = Size(bodyW * 0.60f, bodyH * 0.62f)
+            topLeft = Offset(cx - bodyW * 0.32f, bodyCenterY - bodyH * 0.24f),
+            size = Size(bodyW * 0.64f, bodyH * 0.66f)
         )
 
-        // Little paws
+        // Panda dark shoulder/chest band
+        if (!silhouetteMode && species == PetSpecies.PANDA) {
+            drawRoundRect(
+                color = secondaryColor,
+                topLeft = Offset(cx - bodyW * 0.48f, bodyCenterY - bodyH * 0.38f),
+                size = Size(bodyW * 0.96f, bodyH * 0.26f),
+                cornerRadius = CornerRadius(20f, 20f)
+            )
+        }
+
+        // Little paws / feet
         val pawRadius = unit * 0.20f
-        drawCircle(primaryColor, radius = pawRadius, center = Offset(cx - bodyW * 0.28f, bodyCenterY + bodyH * 0.44f))
+        val pawColor = if (silhouetteMode) primaryColor else when (species) {
+            PetSpecies.PANDA -> secondaryColor
+            PetSpecies.TUXEDO_CAT -> Color(0xFFFFFBF5)
+            PetSpecies.PENGUIN, PetSpecies.CHICK -> Color(0xFFFF9F1C)
+            else -> primaryColor
+        }
+        drawCircle(pawColor, radius = pawRadius, center = Offset(cx - bodyW * 0.28f, bodyCenterY + bodyH * 0.44f))
         drawCircle(outlineColor, radius = pawRadius, center = Offset(cx - bodyW * 0.28f, bodyCenterY + bodyH * 0.44f), style = Stroke(unit * 0.045f))
-        drawCircle(primaryColor, radius = pawRadius, center = Offset(cx + bodyW * 0.28f, bodyCenterY + bodyH * 0.44f))
+        drawCircle(pawColor, radius = pawRadius, center = Offset(cx + bodyW * 0.28f, bodyCenterY + bodyH * 0.44f))
         drawCircle(outlineColor, radius = pawRadius, center = Offset(cx + bodyW * 0.28f, bodyCenterY + bodyH * 0.44f), style = Stroke(unit * 0.045f))
 
-        // Neck accessories (behind chin, on neck)
+        // Neck accessories
         if (!silhouetteMode && neckId != null) {
             drawNeckAccessory(neckId, cx, bodyCenterY - bodyH * 0.38f, unit)
         }
 
-        // Ears behind/beside head
+        // Ears / Head tuft behind head
         val headRadius = unit * (if (stage == GrowthStage.BABY) 0.78f else 0.74f)
         drawPetEars(
             species = species,
@@ -162,7 +232,8 @@ fun PetCharacterCanvas(
             primary = primaryColor,
             secondary = secondaryColor,
             outline = outlineColor,
-            stage = stage
+            stage = stage,
+            silhouetteMode = silhouetteMode
         )
 
         // Head
@@ -179,27 +250,91 @@ fun PetCharacterCanvas(
         )
 
         if (!silhouetteMode) {
+            // Species-specific face masks & markings
+            when (species) {
+                PetSpecies.PENGUIN -> {
+                    // Cute white penguin face heart/mask
+                    drawOval(
+                        color = Color.White,
+                        topLeft = Offset(cx - headRadius * 0.68f, headCenterY - headRadius * 0.36f),
+                        size = Size(headRadius * 1.36f, headRadius * 1.18f)
+                    )
+                }
+                PetSpecies.FOX, PetSpecies.CORGI -> {
+                    // White lower cheeks / muzzle fur
+                    drawOval(
+                        color = Color(0xFFFFFBF5),
+                        topLeft = Offset(cx - headRadius * 0.78f, headCenterY - headRadius * 0.02f),
+                        size = Size(headRadius * 1.56f, headRadius * 0.86f)
+                    )
+                }
+                PetSpecies.HAMSTER -> {
+                    // Plump cream cheek pouches
+                    drawCircle(
+                        color = Color(0xFFFFF3DD),
+                        radius = headRadius * 0.42f,
+                        center = Offset(cx - headRadius * 0.48f, headCenterY + headRadius * 0.24f)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFF3DD),
+                        radius = headRadius * 0.42f,
+                        center = Offset(cx + headRadius * 0.48f, headCenterY + headRadius * 0.24f)
+                    )
+                }
+                PetSpecies.TUXEDO_CAT -> {
+                    // White muzzle chin patch
+                    drawOval(
+                        color = Color(0xFFFFFBF5),
+                        topLeft = Offset(cx - headRadius * 0.44f, headCenterY + headRadius * 0.06f),
+                        size = Size(headRadius * 0.88f, headRadius * 0.66f)
+                    )
+                }
+                else -> Unit
+            }
+
+            val eyeY = headCenterY - headRadius * 0.08f
+            val eyeOffsetX = headRadius * 0.36f
+
+            // Panda dark eye patches
+            if (species == PetSpecies.PANDA) {
+                drawOval(
+                    color = secondaryColor,
+                    topLeft = Offset(cx - eyeOffsetX - headRadius * 0.23f, eyeY - headRadius * 0.22f),
+                    size = Size(headRadius * 0.46f, headRadius * 0.38f)
+                )
+                drawOval(
+                    color = secondaryColor,
+                    topLeft = Offset(cx + eyeOffsetX - headRadius * 0.23f, eyeY - headRadius * 0.22f),
+                    size = Size(headRadius * 0.46f, headRadius * 0.38f)
+                )
+            }
+
             // Rosy cheeks
             val cheekColor = Color(0xFFFF8FAB).copy(alpha = 0.55f)
             drawOval(
                 color = cheekColor,
-                topLeft = Offset(cx - headRadius * 0.68f, headCenterY + headRadius * 0.08f),
+                topLeft = Offset(cx - headRadius * 0.68f, headCenterY + headRadius * 0.10f),
                 size = Size(headRadius * 0.30f, headRadius * 0.18f)
             )
             drawOval(
                 color = cheekColor,
-                topLeft = Offset(cx + headRadius * 0.38f, headCenterY + headRadius * 0.08f),
+                topLeft = Offset(cx + headRadius * 0.38f, headCenterY + headRadius * 0.10f),
                 size = Size(headRadius * 0.30f, headRadius * 0.18f)
             )
 
-            // Eyes
-            val eyeY = headCenterY - headRadius * 0.08f
-            val eyeOffsetX = headRadius * 0.36f
-            val isHappySquint = activeEffect == CareEffectType.PETTING || activeEffect == CareEffectType.EATING || activeEffect == CareEffectType.LEVEL_UP
+            // Eyes (use bright eye color on dark fur like Tuxedo Cat or Panda patches)
+            val eyeStrokeColor = if (species == PetSpecies.TUXEDO_CAT || species == PetSpecies.PANDA) {
+                Color(0xFFFFF8F0)
+            } else {
+                outlineColor
+            }
+            val isHappySquint = activeEffect == CareEffectType.PETTING ||
+                activeEffect == CareEffectType.EATING ||
+                activeEffect == CareEffectType.LEVEL_UP
+
             if (isSleeping) {
-                // Closed peaceful sleeping eyes
                 drawArc(
-                    color = outlineColor,
+                    color = eyeStrokeColor,
                     startAngle = 15f,
                     sweepAngle = 150f,
                     useCenter = false,
@@ -208,7 +343,7 @@ fun PetCharacterCanvas(
                     style = Stroke(width = unit * 0.05f, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = outlineColor,
+                    color = eyeStrokeColor,
                     startAngle = 15f,
                     sweepAngle = 150f,
                     useCenter = false,
@@ -217,9 +352,8 @@ fun PetCharacterCanvas(
                     style = Stroke(width = unit * 0.05f, cap = StrokeCap.Round)
                 )
             } else if (isHappySquint) {
-                // Happy ^ ^ eyes
                 drawArc(
-                    color = outlineColor,
+                    color = eyeStrokeColor,
                     startAngle = 195f,
                     sweepAngle = 150f,
                     useCenter = false,
@@ -228,7 +362,7 @@ fun PetCharacterCanvas(
                     style = Stroke(width = unit * 0.055f, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = outlineColor,
+                    color = eyeStrokeColor,
                     startAngle = 195f,
                     sweepAngle = 150f,
                     useCenter = false,
@@ -238,76 +372,96 @@ fun PetCharacterCanvas(
                 )
             } else {
                 val eyeR = headRadius * 0.135f
-                drawCircle(outlineColor, radius = eyeR, center = Offset(cx - eyeOffsetX, eyeY))
-                drawCircle(outlineColor, radius = eyeR, center = Offset(cx + eyeOffsetX, eyeY))
-                // Eye sparkle highlights
-                drawCircle(Color.White, radius = eyeR * 0.36f, center = Offset(cx - eyeOffsetX - eyeR * 0.26f, eyeY - eyeR * 0.26f))
-                drawCircle(Color.White, radius = eyeR * 0.36f, center = Offset(cx + eyeOffsetX - eyeR * 0.26f, eyeY - eyeR * 0.26f))
-            }
-
-            // Nose & cute mouth
-            val noseY = headCenterY + headRadius * 0.14f
-            if (species == PetSpecies.PUPPY) {
-                // Puppy snout
-                drawOval(
-                    color = bellyColor,
-                    topLeft = Offset(cx - headRadius * 0.30f, noseY - headRadius * 0.12f),
-                    size = Size(headRadius * 0.60f, headRadius * 0.40f)
-                )
-                drawOval(
-                    color = outlineColor,
-                    topLeft = Offset(cx - headRadius * 0.10f, noseY - headRadius * 0.06f),
-                    size = Size(headRadius * 0.20f, headRadius * 0.13f)
-                )
-            } else {
-                // Kitty/Bunny pink triangle nose
-                val nosePath = Path().apply {
-                    moveTo(cx - headRadius * 0.09f, noseY - headRadius * 0.03f)
-                    lineTo(cx + headRadius * 0.09f, noseY - headRadius * 0.03f)
-                    lineTo(cx, noseY + headRadius * 0.08f)
-                    close()
+                val pupilColor = if (species == PetSpecies.TUXEDO_CAT) Color(0xFFFFD166) else outlineColor
+                drawCircle(pupilColor, radius = eyeR, center = Offset(cx - eyeOffsetX, eyeY))
+                drawCircle(pupilColor, radius = eyeR, center = Offset(cx + eyeOffsetX, eyeY))
+                if (species == PetSpecies.TUXEDO_CAT) {
+                    drawCircle(outlineColor, radius = eyeR * 0.52f, center = Offset(cx - eyeOffsetX, eyeY))
+                    drawCircle(outlineColor, radius = eyeR * 0.52f, center = Offset(cx + eyeOffsetX, eyeY))
                 }
-                drawPath(nosePath, color = Color(0xFFFF758F))
+                drawCircle(Color.White, radius = eyeR * 0.38f, center = Offset(cx - eyeOffsetX - eyeR * 0.24f, eyeY - eyeR * 0.24f))
+                drawCircle(Color.White, radius = eyeR * 0.38f, center = Offset(cx + eyeOffsetX - eyeR * 0.24f, eyeY - eyeR * 0.24f))
             }
 
-            // Cat whiskers
-            if (species == PetSpecies.KITTY) {
+            // Nose / Beak & Mouth
+            val noseY = headCenterY + headRadius * 0.14f
+            when (species) {
+                PetSpecies.PENGUIN, PetSpecies.CHICK -> {
+                    // Cute orange beak
+                    val beak = Path().apply {
+                        moveTo(cx - headRadius * 0.17f, noseY - headRadius * 0.04f)
+                        lineTo(cx + headRadius * 0.17f, noseY - headRadius * 0.04f)
+                        lineTo(cx, noseY + headRadius * 0.20f)
+                        close()
+                    }
+                    drawPath(beak, Color(0xFFFF9F1C))
+                    drawPath(beak, outlineColor, style = Stroke(width = 3f))
+                }
+                PetSpecies.PUPPY, PetSpecies.CORGI, PetSpecies.PANDA, PetSpecies.FOX -> {
+                    if (species == PetSpecies.PUPPY) {
+                        drawOval(
+                            color = bellyColor,
+                            topLeft = Offset(cx - headRadius * 0.30f, noseY - headRadius * 0.12f),
+                            size = Size(headRadius * 0.60f, headRadius * 0.40f)
+                        )
+                    }
+                    drawOval(
+                        color = outlineColor,
+                        topLeft = Offset(cx - headRadius * 0.10f, noseY - headRadius * 0.06f),
+                        size = Size(headRadius * 0.20f, headRadius * 0.13f)
+                    )
+                }
+                else -> {
+                    val nosePath = Path().apply {
+                        moveTo(cx - headRadius * 0.09f, noseY - headRadius * 0.03f)
+                        lineTo(cx + headRadius * 0.09f, noseY - headRadius * 0.03f)
+                        lineTo(cx, noseY + headRadius * 0.08f)
+                        close()
+                    }
+                    drawPath(nosePath, color = Color(0xFFFF758F))
+                }
+            }
+
+            // Whiskers for cats & hamster
+            if (species == PetSpecies.KITTY || species == PetSpecies.TUXEDO_CAT || species == PetSpecies.HAMSTER) {
                 val wy = noseY + headRadius * 0.04f
-                drawLine(outlineColor, Offset(cx - headRadius * 0.46f, wy - 4f), Offset(cx - headRadius * 0.85f, wy - 10f), strokeWidth = 3f)
-                drawLine(outlineColor, Offset(cx - headRadius * 0.46f, wy + 5f), Offset(cx - headRadius * 0.85f, wy + 8f), strokeWidth = 3f)
-                drawLine(outlineColor, Offset(cx + headRadius * 0.46f, wy - 4f), Offset(cx + headRadius * 0.85f, wy - 10f), strokeWidth = 3f)
-                drawLine(outlineColor, Offset(cx + headRadius * 0.46f, wy + 5f), Offset(cx + headRadius * 0.85f, wy + 8f), strokeWidth = 3f)
+                val whiskerColor = if (species == PetSpecies.TUXEDO_CAT) Color(0xFFE0E0E8) else outlineColor
+                drawLine(whiskerColor, Offset(cx - headRadius * 0.46f, wy - 4f), Offset(cx - headRadius * 0.85f, wy - 10f), strokeWidth = 3f)
+                drawLine(whiskerColor, Offset(cx - headRadius * 0.46f, wy + 5f), Offset(cx - headRadius * 0.85f, wy + 8f), strokeWidth = 3f)
+                drawLine(whiskerColor, Offset(cx + headRadius * 0.46f, wy - 4f), Offset(cx + headRadius * 0.85f, wy - 10f), strokeWidth = 3f)
+                drawLine(whiskerColor, Offset(cx + headRadius * 0.46f, wy + 5f), Offset(cx + headRadius * 0.85f, wy + 8f), strokeWidth = 3f)
             }
 
-            // Mouth
-            if (activeEffect == CareEffectType.EATING) {
-                drawCircle(Color(0xFFFF758F), radius = headRadius * 0.11f, center = Offset(cx, noseY + headRadius * 0.20f))
-            } else {
-                drawArc(
-                    color = outlineColor,
-                    startAngle = 15f,
-                    sweepAngle = 150f,
-                    useCenter = false,
-                    topLeft = Offset(cx - headRadius * 0.16f, noseY + headRadius * 0.08f),
-                    size = Size(headRadius * 0.16f, headRadius * 0.14f),
-                    style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = outlineColor,
-                    startAngle = 15f,
-                    sweepAngle = 150f,
-                    useCenter = false,
-                    topLeft = Offset(cx, noseY + headRadius * 0.08f),
-                    size = Size(headRadius * 0.16f, headRadius * 0.14f),
-                    style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round)
-                )
+            // Mouth (for non-beak species)
+            if (species != PetSpecies.PENGUIN && species != PetSpecies.CHICK) {
+                if (activeEffect == CareEffectType.EATING) {
+                    drawCircle(Color(0xFFFF758F), radius = headRadius * 0.11f, center = Offset(cx, noseY + headRadius * 0.20f))
+                } else {
+                    drawArc(
+                        color = outlineColor,
+                        startAngle = 15f,
+                        sweepAngle = 150f,
+                        useCenter = false,
+                        topLeft = Offset(cx - headRadius * 0.16f, noseY + headRadius * 0.08f),
+                        size = Size(headRadius * 0.16f, headRadius * 0.14f),
+                        style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = outlineColor,
+                        startAngle = 15f,
+                        sweepAngle = 150f,
+                        useCenter = false,
+                        topLeft = Offset(cx, noseY + headRadius * 0.08f),
+                        size = Size(headRadius * 0.16f, headRadius * 0.14f),
+                        style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round)
+                    )
+                }
             }
 
             // Stage visual accents
             when (stage) {
                 GrowthStage.BABY -> {
-                    // Cute tiny sprout on head if no hat
-                    if (hatId == null) {
+                    if (hatId == null && species != PetSpecies.CHICK) {
                         val topY = headCenterY - headRadius
                         drawLine(Color(0xFF52B788), Offset(cx, topY), Offset(cx, topY - unit * 0.18f), strokeWidth = 5f, cap = StrokeCap.Round)
                         drawOval(Color(0xFF74C69D), Offset(cx - unit * 0.18f, topY - unit * 0.26f), Size(unit * 0.18f, unit * 0.11f))
@@ -315,33 +469,26 @@ fun PetCharacterCanvas(
                     }
                 }
                 GrowthStage.CHILD -> {
-                    // Small star charm on belly
                     drawStar(Offset(cx, bodyCenterY + bodyH * 0.08f), unit * 0.12f, Color(0xFFFFB703))
                 }
                 GrowthStage.TEEN -> {
-                    // Floating twin sparkles
                     drawStar(Offset(cx - unit * 0.92f, headCenterY - unit * 0.35f), unit * 0.13f, Color(0xFFFFD166))
                     drawStar(Offset(cx + unit * 0.92f, headCenterY - unit * 0.20f), unit * 0.11f, Color(0xFF72EFDD))
                 }
                 GrowthStage.ADULT -> {
-                    // Floating golden sparkles around adult pet
                     drawStar(Offset(cx - unit * 1.05f, headCenterY - unit * 0.30f), unit * 0.16f, Color(0xFFFFB703))
                     drawStar(Offset(cx + unit * 1.05f, headCenterY - unit * 0.25f), unit * 0.16f, Color(0xFFFFB703))
                     drawStar(Offset(cx, headCenterY - headRadius - unit * 0.42f), unit * 0.14f, Color(0xFFFF758F))
                 }
             }
 
-            // Face accessories
             if (faceId != null) {
                 drawFaceAccessory(faceId, cx, eyeY, headRadius, outlineColor)
             }
-
-            // Hat accessories
             if (hatId != null) {
                 drawHatAccessory(hatId, cx, headCenterY - headRadius * 0.90f, headRadius)
             }
 
-            // Care effects (bubbles, hearts, sparkles)
             when (activeEffect) {
                 CareEffectType.BATHING -> {
                     val rise = effectPhase * unit * 0.7f
@@ -375,16 +522,42 @@ private fun DrawScope.drawPetTail(
     unit: Float,
     wag: Float,
     color: Color,
-    outline: Color
+    outline: Color,
+    silhouetteMode: Boolean
 ) {
     val wagOffset = (wag - 0.5f) * unit * 0.22f
     when (species) {
-        PetSpecies.BUNNY -> {
+        PetSpecies.BUNNY, PetSpecies.CORGI, PetSpecies.HAMSTER, PetSpecies.PANDA -> {
+            val tailColor = when {
+                silhouetteMode -> color
+                species == PetSpecies.PANDA -> color
+                species == PetSpecies.HAMSTER -> color
+                else -> Color.White
+            }
+            val r = if (species == PetSpecies.HAMSTER) unit * 0.15f else unit * 0.22f
             val tailCenter = Offset(cx + unit * 0.72f, bodyY + unit * 0.12f + wagOffset * 0.4f)
-            drawCircle(Color.White, radius = unit * 0.22f, center = tailCenter)
-            drawCircle(outline, radius = unit * 0.22f, center = tailCenter, style = Stroke(unit * 0.045f))
+            drawCircle(tailColor, radius = r, center = tailCenter)
+            drawCircle(outline, radius = r, center = tailCenter, style = Stroke(unit * 0.045f))
         }
-        PetSpecies.KITTY -> {
+        PetSpecies.FOX -> {
+            // Big fluffy fox tail with white tip
+            val tip = Offset(cx + unit * 1.08f, bodyY - unit * 0.22f + wagOffset)
+            drawOval(
+                color = if (silhouetteMode) color else Color(0xFFF48444),
+                topLeft = Offset(cx + unit * 0.48f, bodyY - unit * 0.34f + wagOffset * 0.5f),
+                size = Size(unit * 0.78f, unit * 0.56f)
+            )
+            drawOval(
+                color = outline,
+                topLeft = Offset(cx + unit * 0.48f, bodyY - unit * 0.34f + wagOffset * 0.5f),
+                size = Size(unit * 0.78f, unit * 0.56f),
+                style = Stroke(width = unit * 0.05f)
+            )
+            if (!silhouetteMode) {
+                drawCircle(Color(0xFFFFFBF5), radius = unit * 0.19f, center = tip)
+            }
+        }
+        PetSpecies.KITTY, PetSpecies.TUXEDO_CAT -> {
             val path = Path().apply {
                 moveTo(cx + unit * 0.55f, bodyY + unit * 0.20f)
                 quadraticTo(
@@ -397,7 +570,7 @@ private fun DrawScope.drawPetTail(
             drawPath(path, color = outline, style = Stroke(width = unit * 0.20f, cap = StrokeCap.Round))
             drawPath(path, color = color, style = Stroke(width = unit * 0.12f, cap = StrokeCap.Round))
         }
-        PetSpecies.PUPPY -> {
+        else -> {
             val path = Path().apply {
                 moveTo(cx + unit * 0.55f, bodyY + unit * 0.12f)
                 quadraticTo(
@@ -421,21 +594,57 @@ private fun DrawScope.drawPetEars(
     primary: Color,
     secondary: Color,
     outline: Color,
-    stage: GrowthStage
+    stage: GrowthStage,
+    silhouetteMode: Boolean
 ) {
     val stroke = Stroke(width = headR * 0.07f)
     when (species) {
         PetSpecies.PUPPY -> {
             val earW = headR * 0.44f
             val earH = headR * (if (stage == GrowthStage.ADULT) 0.96f else 0.84f)
-            // Left floppy ear
             drawOval(secondary, Offset(cx - headR * 1.12f, headY - headR * 0.32f), Size(earW, earH))
             drawOval(outline, Offset(cx - headR * 1.12f, headY - headR * 0.32f), Size(earW, earH), style = stroke)
-            // Right floppy ear
             drawOval(secondary, Offset(cx + headR * 0.68f, headY - headR * 0.32f), Size(earW, earH))
             drawOval(outline, Offset(cx + headR * 0.68f, headY - headR * 0.32f), Size(earW, earH), style = stroke)
         }
-        PetSpecies.KITTY -> {
+        PetSpecies.CORGI, PetSpecies.FOX -> {
+            // Big tall pointed ears
+            val heightMult = if (species == PetSpecies.FOX) 1.42f else 1.32f
+            val leftEar = Path().apply {
+                moveTo(cx - headR * 0.86f, headY - headR * 0.22f)
+                lineTo(cx - headR * 0.78f, headY - headR * heightMult)
+                lineTo(cx - headR * 0.14f, headY - headR * 0.82f)
+                close()
+            }
+            val rightEar = Path().apply {
+                moveTo(cx + headR * 0.86f, headY - headR * 0.22f)
+                lineTo(cx + headR * 0.78f, headY - headR * heightMult)
+                lineTo(cx + headR * 0.14f, headY - headR * 0.82f)
+                close()
+            }
+            drawPath(leftEar, primary)
+            drawPath(leftEar, outline, style = stroke)
+            drawPath(rightEar, primary)
+            drawPath(rightEar, outline, style = stroke)
+            if (!silhouetteMode) {
+                val innerColor = if (species == PetSpecies.FOX) Color(0xFFFFF3DD) else Color(0xFFFFB3C6)
+                val innerLeft = Path().apply {
+                    moveTo(cx - headR * 0.70f, headY - headR * 0.40f)
+                    lineTo(cx - headR * 0.66f, headY - headR * (heightMult - 0.26f))
+                    lineTo(cx - headR * 0.28f, headY - headR * 0.76f)
+                    close()
+                }
+                val innerRight = Path().apply {
+                    moveTo(cx + headR * 0.70f, headY - headR * 0.40f)
+                    lineTo(cx + headR * 0.66f, headY - headR * (heightMult - 0.26f))
+                    lineTo(cx + headR * 0.28f, headY - headR * 0.76f)
+                    close()
+                }
+                drawPath(innerLeft, innerColor)
+                drawPath(innerRight, innerColor)
+            }
+        }
+        PetSpecies.KITTY, PetSpecies.TUXEDO_CAT -> {
             val leftEar = Path().apply {
                 moveTo(cx - headR * 0.82f, headY - headR * 0.25f)
                 lineTo(cx - headR * 0.68f, headY - headR * 1.18f)
@@ -452,34 +661,54 @@ private fun DrawScope.drawPetEars(
             drawPath(leftEar, outline, style = stroke)
             drawPath(rightEar, primary)
             drawPath(rightEar, outline, style = stroke)
-            // Inner pink ears
-            val innerLeft = Path().apply {
-                moveTo(cx - headR * 0.68f, headY - headR * 0.42f)
-                lineTo(cx - headR * 0.60f, headY - headR * 0.96f)
-                lineTo(cx - headR * 0.28f, headY - headR * 0.76f)
-                close()
+            if (!silhouetteMode) {
+                val innerLeft = Path().apply {
+                    moveTo(cx - headR * 0.68f, headY - headR * 0.42f)
+                    lineTo(cx - headR * 0.60f, headY - headR * 0.96f)
+                    lineTo(cx - headR * 0.28f, headY - headR * 0.76f)
+                    close()
+                }
+                val innerRight = Path().apply {
+                    moveTo(cx + headR * 0.68f, headY - headR * 0.42f)
+                    lineTo(cx + headR * 0.60f, headY - headR * 0.96f)
+                    lineTo(cx + headR * 0.28f, headY - headR * 0.76f)
+                    close()
+                }
+                drawPath(innerLeft, Color(0xFFFFB3C6))
+                drawPath(innerRight, Color(0xFFFFB3C6))
             }
-            val innerRight = Path().apply {
-                moveTo(cx + headR * 0.68f, headY - headR * 0.42f)
-                lineTo(cx + headR * 0.60f, headY - headR * 0.96f)
-                lineTo(cx + headR * 0.28f, headY - headR * 0.76f)
-                close()
-            }
-            drawPath(innerLeft, Color(0xFFFFB3C6))
-            drawPath(innerRight, Color(0xFFFFB3C6))
         }
         PetSpecies.BUNNY -> {
             val earW = headR * 0.42f
             val earH = headR * (if (stage == GrowthStage.ADULT) 1.38f else 1.22f)
-            // Left tall ear
             drawOval(primary, Offset(cx - headR * 0.66f, headY - headR * 1.82f), Size(earW, earH))
             drawOval(outline, Offset(cx - headR * 0.66f, headY - headR * 1.82f), Size(earW, earH), style = stroke)
             drawOval(secondary, Offset(cx - headR * 0.56f, headY - headR * 1.66f), Size(earW * 0.52f, earH * 0.70f))
-            // Right tall ear
             drawOval(primary, Offset(cx + headR * 0.24f, headY - headR * 1.82f), Size(earW, earH))
             drawOval(outline, Offset(cx + headR * 0.24f, headY - headR * 1.82f), Size(earW, earH), style = stroke)
             drawOval(secondary, Offset(cx + headR * 0.34f, headY - headR * 1.66f), Size(earW * 0.52f, earH * 0.70f))
         }
+        PetSpecies.HAMSTER, PetSpecies.PANDA -> {
+            val r = if (species == PetSpecies.PANDA) headR * 0.34f else headR * 0.28f
+            val earColor = if (species == PetSpecies.PANDA) secondary else primary
+            drawCircle(earColor, radius = r, center = Offset(cx - headR * 0.66f, headY - headR * 0.74f))
+            drawCircle(outline, radius = r, center = Offset(cx - headR * 0.66f, headY - headR * 0.74f), style = stroke)
+            drawCircle(earColor, radius = r, center = Offset(cx + headR * 0.66f, headY - headR * 0.74f))
+            drawCircle(outline, radius = r, center = Offset(cx + headR * 0.66f, headY - headR * 0.74f), style = stroke)
+            if (!silhouetteMode && species == PetSpecies.HAMSTER) {
+                drawCircle(Color(0xFFFFB3C6), radius = r * 0.55f, center = Offset(cx - headR * 0.66f, headY - headR * 0.74f))
+                drawCircle(Color(0xFFFFB3C6), radius = r * 0.55f, center = Offset(cx + headR * 0.66f, headY - headR * 0.74f))
+            }
+        }
+        PetSpecies.CHICK -> {
+            // Cute 2-feather head tuft
+            val topY = headY - headR * 0.96f
+            drawOval(primary, Offset(cx - headR * 0.22f, topY - headR * 0.26f), Size(headR * 0.22f, headR * 0.34f))
+            drawOval(outline, Offset(cx - headR * 0.22f, topY - headR * 0.26f), Size(headR * 0.22f, headR * 0.34f), style = stroke)
+            drawOval(primary, Offset(cx, topY - headR * 0.32f), Size(headR * 0.22f, headR * 0.38f))
+            drawOval(outline, Offset(cx, topY - headR * 0.32f), Size(headR * 0.22f, headR * 0.38f), style = stroke)
+        }
+        PetSpecies.PENGUIN -> Unit
     }
 }
 

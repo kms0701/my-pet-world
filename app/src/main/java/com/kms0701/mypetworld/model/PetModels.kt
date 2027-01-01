@@ -9,20 +9,36 @@ enum class PetSpecies(
     val suggestedNames: List<String>
 ) {
     PUPPY(
-        displayName = "강아지",
+        displayName = "골든 강아지",
         eggTitle = "크림 점박이 알",
         eggSubtitle = "따뜻하고 포근한 온기가 느껴져요",
         defaultName = "초코",
         emoji = "🐶",
         suggestedNames = listOf("초코", "보리", "콩이", "두부", "몽이")
     ),
+    CORGI(
+        displayName = "웰시코기",
+        eggTitle = "카라멜 식빵 알",
+        eggSubtitle = "통통하고 활발한 기운이 넘쳐요",
+        defaultName = "식빵이",
+        emoji = "🐕",
+        suggestedNames = listOf("식빵이", "코기", "호두", "쿠키", "땅콩")
+    ),
     KITTY(
-        displayName = "고양이",
+        displayName = "치즈 고양이",
         eggTitle = "복숭아 줄무늬 알",
         eggSubtitle = "살랑살랑 부드럽게 흔들려요",
         defaultName = "모찌",
         emoji = "🐱",
         suggestedNames = listOf("모찌", "나비", "치즈", "루나", "젤리")
+    ),
+    TUXEDO_CAT(
+        displayName = "턱시도 고양이",
+        eggTitle = "별빛 밤하늘 알",
+        eggSubtitle = "반짝이는 눈빛이 숨어 있어요",
+        defaultName = "까미",
+        emoji = "🐈‍⬛",
+        suggestedNames = listOf("까미", "오레오", "별이", "턱시", "네로")
     ),
     BUNNY(
         displayName = "토끼",
@@ -31,6 +47,46 @@ enum class PetSpecies(
         defaultName = "루비",
         emoji = "🐰",
         suggestedNames = listOf("루비", "솜이", "달이", "토토", "구름")
+    ),
+    HAMSTER(
+        displayName = "햄스터",
+        eggTitle = "해바라기씨 알",
+        eggSubtitle = "사각사각 작은 소리가 들려요",
+        defaultName = "햄찌",
+        emoji = "🐹",
+        suggestedNames = listOf("햄찌", "토리", "알밤", "푸딩", "방울")
+    ),
+    PANDA(
+        displayName = "판다",
+        eggTitle = "대나무 숲 알",
+        eggSubtitle = "느긋하고 둥글둥글한 느낌이에요",
+        defaultName = "바오",
+        emoji = "🐼",
+        suggestedNames = listOf("바오", "판판", "대나무", "둥이", "만두")
+    ),
+    FOX(
+        displayName = "사막여우",
+        eggTitle = "노을빛 주황 알",
+        eggSubtitle = "복슬복슬한 꼬리가 살짝 보여요",
+        defaultName = "여울",
+        emoji = "🦊",
+        suggestedNames = listOf("여울", "노을", "아롱", "루피", "자몽")
+    ),
+    PENGUIN(
+        displayName = "아기 펭귄",
+        eggTitle = "빙하 물방울 알",
+        eggSubtitle = "시원하고 상쾌한 바람이 불어요",
+        defaultName = "핑구",
+        emoji = "🐧",
+        suggestedNames = listOf("핑구", "뽀삐", "빙수", "아이스", "펭이")
+    ),
+    CHICK(
+        displayName = "병아리",
+        eggTitle = "햇살 노랑 알",
+        eggSubtitle = "삐약삐약 귀여운 울음소리가 나요",
+        defaultName = "삐약이",
+        emoji = "🐣",
+        suggestedNames = listOf("삐약이", "노랑이", "레몬", "병알", "햇살")
     )
 }
 
