@@ -206,6 +206,13 @@ object PetGameLogic {
         val pet = state.activePet ?: return ActionResult(state)
         val food = GameCatalog.foodById(foodId) ?: return ActionResult(state)
 
+        if (pet.isSleeping) {
+            return ActionResult(state, message = "💤 ${pet.name}이(가) 자는 중이에요! 먼저 깨워주세요.")
+        }
+        if (pet.hunger >= 98) {
+            return ActionResult(state, message = "😋 배가 이미 꽉 찼어요! 조금 뒤에 다시 주세요.")
+        }
+
         val currentCount = state.foodInventory[foodId] ?: 0
         if (!food.isUnlimited && currentCount <= 0) {
             return ActionResult(state, message = "${food.name}이(가) 부족해요! 상점에서 구매해 주세요.")
@@ -240,6 +247,12 @@ object PetGameLogic {
 
     fun bathePet(state: GameSaveState): ActionResult {
         val pet = state.activePet ?: return ActionResult(state)
+        if (pet.isSleeping) {
+            return ActionResult(state, message = "💤 ${pet.name}이(가) 자는 중이에요! 먼저 깨워주세요.")
+        }
+        if (pet.cleanliness >= 95) {
+            return ActionResult(state, message = "✨ 이미 반짝반짝 깨끗해요!")
+        }
         val bathed = pet.copy(
             cleanliness = 100,
             happiness = clampStat(pet.happiness + 12),
@@ -256,6 +269,7 @@ object PetGameLogic {
         )
     }
 
+    const val PET_REWARD_COOLDOWN_MS = 15_000L
     const val SLEEP_REWARD_COOLDOWN_MS = 10L * 60L * 1000L
     const val EMERGENCY_CURE_COOLDOWN_MS = 12L * 60L * 60L * 1000L
 
@@ -294,13 +308,32 @@ object PetGameLogic {
         }
     }
 
-    fun petAffection(state: GameSaveState): ActionResult {
+    fun petAffection(state: GameSaveState, nowMillis: Long = System.currentTimeMillis()): ActionResult {
         val pet = state.activePet ?: return ActionResult(state)
+        if (pet.isSick) {
+            return ActionResult(state, message = "🤒 ${pet.name}이(가) 아파서 쉬고 싶어요! 💊 먼저 치료해 주세요.")
+        }
+        if (pet.isSleeping) {
+            return ActionResult(state, message = "💤 쿨쿨 자는 중이에요. '깨우기' 버튼으로 깨워주세요!")
+        }
+        if (pet.energy < 15) {
+            return ActionResult(state, message = "🥱 너무 피곤해요! 잠재우기로 체력을 회복해 주세요.")
+        }
+
+        val elapsed = nowMillis - state.lastPetRewardMillis
+        if (state.lastPetRewardMillis > 0L && elapsed < PET_REWARD_COOLDOWN_MS) {
+            val remainSec = ((PET_REWARD_COOLDOWN_MS - elapsed) / 1000L + 1L).coerceAtLeast(1L)
+            return ActionResult(state, message = "⏳ 다음 쓰다듬기 보상까지 ${remainSec}초")
+        }
+
         val happyPet = pet.copy(
-            happiness = clampStat(pet.happiness + 14),
-            isSleeping = false
+            happiness = clampStat(pet.happiness + 12),
+            energy = clampStat(pet.energy - 2)
         )
-        val preState = state.copy(missionPetCount = state.missionPetCount + 1)
+        val preState = state.copy(
+            missionPetCount = state.missionPetCount + 1,
+            lastPetRewardMillis = nowMillis
+        )
         return applyProgressWithBoostAndMilestones(
             state = preState,
             basePet = happyPet,

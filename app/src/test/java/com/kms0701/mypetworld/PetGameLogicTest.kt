@@ -105,6 +105,7 @@ class PetGameLogicTest {
     @Test
     fun missions_progressClaimAndResetWorkCorrectly() {
         var state = PetGameLogic.hatchNewPet(GameSaveState(), PetSpecies.CORGI, "식빵이")
+        state = state.copy(pets = state.pets.map { it.copy(hunger = 20) })
         repeat(3) {
             state = PetGameLogic.feedPet(state, "basic_kibble").state
         }
@@ -248,5 +249,37 @@ class PetGameLogicTest {
                 assertTrue(tr.scaleY in 0.5f..1.6f)
             }
         }
+    }
+
+    @Test
+    fun tapConstraints_preventSpamAndRespectPetState() {
+        val t0 = 100_000_000L
+        var state = PetGameLogic.hatchNewPet(GameSaveState(), PetSpecies.PUPPY, "초코")
+
+        // First tap grants EXP & coins and costs 2 energy
+        val firstTap = PetGameLogic.petAffection(state, nowMillis = t0)
+        assertEquals(10, firstTap.state.activePet!!.exp)
+        assertEquals(88, firstTap.state.activePet!!.energy)
+
+        // Rapid second tap 3s later (within 15s cooldown) -> zero extra EXP/coins
+        val spamTap = PetGameLogic.petAffection(firstTap.state, nowMillis = t0 + 3_000L)
+        assertEquals(10, spamTap.state.activePet!!.exp)
+        assertEquals(firstTap.state.coins, spamTap.state.coins)
+
+        // After 15s cooldown -> reward succeeds again
+        val nextTap = PetGameLogic.petAffection(firstTap.state, nowMillis = t0 + 16_000L)
+        assertTrue(nextTap.state.activePet!!.exp > 10)
+
+        // Sick or sleeping or exhausted (<15 energy) blocks tap reward
+        val sickState = state.copy(pets = state.pets.map { it.copy(isSick = true) })
+        assertEquals(sickState, PetGameLogic.petAffection(sickState, nowMillis = t0 + 30_000L).state)
+
+        val tiredState = state.copy(pets = state.pets.map { it.copy(energy = 10) })
+        assertEquals(tiredState, PetGameLogic.petAffection(tiredState, nowMillis = t0 + 30_000L).state)
+
+        // Full hunger (>=98) blocks feed spam; clean (>=95) blocks bath spam
+        val fullState = state.copy(pets = state.pets.map { it.copy(hunger = 99, cleanliness = 96) })
+        assertEquals(fullState, PetGameLogic.feedPet(fullState, "basic_kibble").state)
+        assertEquals(fullState, PetGameLogic.bathePet(fullState).state)
     }
 }

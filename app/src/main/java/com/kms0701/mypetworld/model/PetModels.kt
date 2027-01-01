@@ -255,6 +255,7 @@ data class GameSaveState(
     val missionPetCount: Int = 0,
     val missionGameCount: Int = 0,
     val claimedMissionIds: Set<String> = emptySet(),
+    val lastPetRewardMillis: Long = 0L,
     val lastSleepRewardMillis: Long = 0L,
     val lastEmergencyCureMillis: Long = 0L,
     val lastSavedAtMillis: Long = 0L

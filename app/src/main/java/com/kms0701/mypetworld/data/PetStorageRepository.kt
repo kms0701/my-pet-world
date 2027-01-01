@@ -49,6 +49,7 @@ class PetStorageRepository(private val context: Context) {
             root.put("missionPetCount", state.missionPetCount)
             root.put("missionGameCount", state.missionGameCount)
             root.put("claimedMissionIds", JSONArray(state.claimedMissionIds.toList()))
+            root.put("lastPetRewardMillis", state.lastPetRewardMillis)
             root.put("lastSleepRewardMillis", state.lastSleepRewardMillis)
             root.put("lastEmergencyCureMillis", state.lastEmergencyCureMillis)
             root.put("lastSavedAtMillis", state.lastSavedAtMillis)
@@ -143,6 +144,7 @@ class PetStorageRepository(private val context: Context) {
                 missionPetCount = root.optInt("missionPetCount", 0),
                 missionGameCount = root.optInt("missionGameCount", 0),
                 claimedMissionIds = root.optStringSet("claimedMissionIds"),
+                lastPetRewardMillis = root.optLong("lastPetRewardMillis", 0L),
                 lastSleepRewardMillis = root.optLong("lastSleepRewardMillis", 0L),
                 lastEmergencyCureMillis = root.optLong("lastEmergencyCureMillis", 0L),
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)

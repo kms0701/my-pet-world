@@ -115,12 +115,22 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
 
     fun feedPet(foodId: String) {
         val result = PetGameLogic.feedPet(_state.value, foodId)
-        handleActionResult(result, CareEffectType.EATING, SoundEffect.EAT)
+        if (result.state == _state.value) {
+            playSound(SoundEffect.TAP)
+            if (result.message.isNotBlank()) showBanner(result.message)
+        } else {
+            handleActionResult(result, CareEffectType.EATING, SoundEffect.EAT)
+        }
     }
 
     fun bathePet() {
         val result = PetGameLogic.bathePet(_state.value)
-        handleActionResult(result, CareEffectType.BATHING, SoundEffect.BATH)
+        if (result.state == _state.value) {
+            playSound(SoundEffect.TAP)
+            if (result.message.isNotBlank()) showBanner(result.message)
+        } else {
+            handleActionResult(result, CareEffectType.BATHING, SoundEffect.BATH)
+        }
     }
 
     fun toggleSleep() {
@@ -133,22 +143,51 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         handleActionResult(result, effect, SoundEffect.SLEEP)
     }
 
+    private var motionBusyUntilMillis: Long = 0L
+
     fun petAffection() {
-        val result = PetGameLogic.petAffection(_state.value)
-        handleActionResult(result, CareEffectType.PETTING, SoundEffect.PET_HEART)
+        val now = System.currentTimeMillis()
+        val result = PetGameLogic.petAffection(_state.value, now)
+        if (result.state == _state.value) {
+            playSound(SoundEffect.TAP)
+            if (result.message.isNotBlank()) showBanner(result.message)
+        } else {
+            handleActionResult(result, CareEffectType.PETTING, SoundEffect.PET_HEART)
+        }
     }
 
     fun onPetCharacterTapped() {
+        val pet = _state.value.activePet ?: return
+        val now = System.currentTimeMillis()
+
+        // Ignore rapid spam taps while current motion is still playing
+        if (now < motionBusyUntilMillis) return
+
+        // Respect pet condition: no acrobatic motions while sick, sleeping, or exhausted
+        if (pet.isSick || pet.isSleeping || pet.energy < 15) {
+            val res = PetGameLogic.petAffection(_state.value, now)
+            playSound(SoundEffect.TAP)
+            if (res.message.isNotBlank()) showBanner(res.message)
+            return
+        }
+
         if (motionDeck.isEmpty()) {
             motionDeck.addAll(PetTapMotion.entries.shuffled())
         }
         val nextMotion = motionDeck.removeFirst()
+        motionBusyUntilMillis = now + nextMotion.durationMs
         _currentTapMotion.value = nextMotion
         _tapMotionTrigger.value = _tapMotionTrigger.value + 1
 
-        val result = PetGameLogic.petAffection(_state.value)
-        val labeled = result.copy(message = "${nextMotion.emoji} ${nextMotion.displayName}")
-        handleActionResult(labeled, CareEffectType.PETTING, SoundEffect.PET_HEART)
+        val result = PetGameLogic.petAffection(_state.value, now)
+        if (result.state == _state.value) {
+            // Reward is on 15s cooldown: still play the cute motion, but no EXP/coin spam
+            playSound(SoundEffect.TAP)
+            showBanner("${nextMotion.emoji} ${nextMotion.displayName} (${result.message})")
+        } else {
+            val labeled = result.copy(message = "${nextMotion.emoji} ${nextMotion.displayName} · EXP 획득!")
+            handleActionResult(labeled, CareEffectType.PETTING, SoundEffect.PET_HEART)
+        }
     }
 
     fun claimMission(missionId: String) {
