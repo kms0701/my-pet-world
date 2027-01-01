@@ -12,6 +12,7 @@ import com.kms0701.mypetworld.model.CareEffectType
 import com.kms0701.mypetworld.model.GameSaveState
 import com.kms0701.mypetworld.model.LevelUpEvent
 import com.kms0701.mypetworld.model.PetSpecies
+import com.kms0701.mypetworld.model.PetTapMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,14 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
 
     private val _levelUpEvent = MutableStateFlow<LevelUpEvent?>(null)
     val levelUpEvent: StateFlow<LevelUpEvent?> = _levelUpEvent.asStateFlow()
+
+    private val _currentTapMotion = MutableStateFlow<PetTapMotion?>(null)
+    val currentTapMotion: StateFlow<PetTapMotion?> = _currentTapMotion.asStateFlow()
+
+    private val _tapMotionTrigger = MutableStateFlow(0)
+    val tapMotionTrigger: StateFlow<Int> = _tapMotionTrigger.asStateFlow()
+
+    private val motionDeck = ArrayDeque<PetTapMotion>()
 
     private var effectClearJob: Job? = null
     private var bannerClearJob: Job? = null
@@ -127,6 +136,19 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
     fun petAffection() {
         val result = PetGameLogic.petAffection(_state.value)
         handleActionResult(result, CareEffectType.PETTING, SoundEffect.PET_HEART)
+    }
+
+    fun onPetCharacterTapped() {
+        if (motionDeck.isEmpty()) {
+            motionDeck.addAll(PetTapMotion.entries.shuffled())
+        }
+        val nextMotion = motionDeck.removeFirst()
+        _currentTapMotion.value = nextMotion
+        _tapMotionTrigger.value = _tapMotionTrigger.value + 1
+
+        val result = PetGameLogic.petAffection(_state.value)
+        val labeled = result.copy(message = "${nextMotion.emoji} ${nextMotion.displayName}")
+        handleActionResult(labeled, CareEffectType.PETTING, SoundEffect.PET_HEART)
     }
 
     fun claimMission(missionId: String) {

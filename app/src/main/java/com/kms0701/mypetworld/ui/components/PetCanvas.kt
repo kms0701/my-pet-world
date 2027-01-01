@@ -1,6 +1,8 @@
 package com.kms0701.mypetworld.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,7 +10,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -18,9 +22,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import com.kms0701.mypetworld.model.CareEffectType
 import com.kms0701.mypetworld.model.GrowthStage
+import com.kms0701.mypetworld.model.MotionTransform
+import com.kms0701.mypetworld.model.PetMotionEvaluator
 import com.kms0701.mypetworld.model.PetSpecies
+import com.kms0701.mypetworld.model.PetTapMotion
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -31,6 +39,8 @@ fun PetCharacterCanvas(
     isSleeping: Boolean = false,
     isSick: Boolean = false,
     activeEffect: CareEffectType = CareEffectType.NONE,
+    tapMotion: PetTapMotion? = null,
+    tapMotionTrigger: Int = 0,
     hatId: String? = null,
     faceId: String? = null,
     neckId: String? = null,
@@ -57,7 +67,34 @@ fun PetCharacterCanvas(
         label = "effectPhase"
     )
 
-    Canvas(modifier = modifier) {
+    val motionProgress = remember { Animatable(1f) }
+    LaunchedEffect(tapMotionTrigger, tapMotion) {
+        if (tapMotion != null && tapMotionTrigger > 0) {
+            motionProgress.snapTo(0f)
+            motionProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = tapMotion.durationMs, easing = LinearEasing)
+            )
+        }
+    }
+
+    val isMotionActive = tapMotion != null && motionProgress.value in 0.001f..0.999f
+    val transform = if (isMotionActive && tapMotion != null) {
+        PetMotionEvaluator.evaluate(tapMotion, motionProgress.value)
+    } else {
+        MotionTransform()
+    }
+
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            val moveRange = minOf(size.width, size.height) * 0.24f
+            translationX = transform.offsetX * moveRange
+            translationY = transform.offsetY * moveRange
+            rotationZ = transform.rotationZ
+            scaleX = transform.scaleX
+            scaleY = transform.scaleY
+        }
+    ) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
@@ -565,6 +602,60 @@ fun PetCharacterCanvas(
                 }
                 else -> Unit
             }
+
+            if (isMotionActive && tapMotion != null) {
+                drawTapMotionParticles(
+                    motion = tapMotion,
+                    progress = motionProgress.value,
+                    cx = cx,
+                    cy = headCenterY,
+                    unit = unit
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawTapMotionParticles(
+    motion: PetTapMotion,
+    progress: Float,
+    cx: Float,
+    cy: Float,
+    unit: Float
+) {
+    val alpha = sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
+    val spread = unit * (0.75f + progress * 0.65f)
+    when (motion) {
+        PetTapMotion.HEART_FLOAT, PetTapMotion.SNUGGLE_PURR, PetTapMotion.SHY_BLUSH, PetTapMotion.TICKLE_GIGGLE -> {
+            drawHeart(Offset(cx - spread * 0.7f, cy - spread * 0.5f), unit * 0.19f, Color(0xFFFF5D8F).copy(alpha = alpha))
+            drawHeart(Offset(cx + spread * 0.7f, cy - spread * 0.65f), unit * 0.16f, Color(0xFFFF8FAB).copy(alpha = alpha))
+        }
+        PetTapMotion.STAR_BURST, PetTapMotion.HERO_POSE, PetTapMotion.SPIN_360, PetTapMotion.BACKFLIP -> {
+            val colors = listOf(Color(0xFFFFB703), Color(0xFFFF758F), Color(0xFF4EA8DE), Color(0xFF52B788))
+            for (i in 0 until 6) {
+                val angle = Math.toRadians(i * 60.0 + progress * 90.0)
+                val sx = cx + (spread * cos(angle)).toFloat()
+                val sy = cy + (spread * 0.8f * sin(angle)).toFloat()
+                drawStar(Offset(sx, sy), unit * 0.14f, colors[i % colors.size].copy(alpha = alpha))
+            }
+        }
+        PetTapMotion.RAINBOW_TWIRL, PetTapMotion.SUPER_GROW, PetTapMotion.HAPPY_SHAKE -> {
+            val colors = listOf(Color(0xFFFF595E), Color(0xFFFFCA3A), Color(0xFF8AC926), Color(0xFF1982C4), Color(0xFF9B5DE5))
+            colors.forEachIndexed { idx, col ->
+                val angle = Math.toRadians(idx * 72.0 - progress * 120.0)
+                val rx = cx + (spread * cos(angle)).toFloat()
+                val ry = cy + (spread * 0.75f * sin(angle)).toFloat()
+                drawCircle(col.copy(alpha = alpha * 0.85f), radius = unit * 0.11f, center = Offset(rx, ry))
+            }
+        }
+        PetTapMotion.ZOOM_DASH, PetTapMotion.ROLL_OVER, PetTapMotion.MOONWALK -> {
+            val lineColor = Color(0xFF4EA8DE).copy(alpha = alpha * 0.7f)
+            drawLine(lineColor, Offset(cx - unit * 1.2f, cy - unit * 0.2f), Offset(cx - unit * 0.7f, cy - unit * 0.2f), strokeWidth = 5f, cap = StrokeCap.Round)
+            drawLine(lineColor, Offset(cx + unit * 0.7f, cy + unit * 0.1f), Offset(cx + unit * 1.2f, cy + unit * 0.1f), strokeWidth = 5f, cap = StrokeCap.Round)
+        }
+        else -> {
+            drawStar(Offset(cx - spread * 0.65f, cy - spread * 0.45f), unit * 0.13f, Color(0xFFFFD166).copy(alpha = alpha))
+            drawStar(Offset(cx + spread * 0.65f, cy - spread * 0.45f), unit * 0.13f, Color(0xFF72EFDD).copy(alpha = alpha))
         }
     }
 }

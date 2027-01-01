@@ -231,4 +231,22 @@ class PetGameLogicTest {
         assertFalse(afterCheck.activePet!!.isSick)
         assertEquals(null, banner)
     }
+
+    @Test
+    fun petTapMotions_has24DistinctAnimationsWithValidTransforms() {
+        val motions = com.kms0701.mypetworld.model.PetTapMotion.entries
+        assertEquals(24, motions.size)
+        assertEquals(24, motions.map { it.displayName }.toSet().size)
+
+        motions.forEach { motion ->
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { p ->
+                val tr = com.kms0701.mypetworld.model.PetMotionEvaluator.evaluate(motion, p)
+                assertTrue(tr.offsetX.isFinite())
+                assertTrue(tr.offsetY.isFinite())
+                assertTrue(tr.rotationZ.isFinite())
+                assertTrue(tr.scaleX in 0.5f..1.6f)
+                assertTrue(tr.scaleY in 0.5f..1.6f)
+            }
+        }
+    }
 }

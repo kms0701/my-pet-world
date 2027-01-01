@@ -52,6 +52,8 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     val isLoaded by viewModel.isLoaded.collectAsState()
     val activeEffect by viewModel.activeEffect.collectAsState()
+    val currentTapMotion by viewModel.currentTapMotion.collectAsState()
+    val tapMotionTrigger by viewModel.tapMotionTrigger.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
     val levelUpEvent by viewModel.levelUpEvent.collectAsState()
 
@@ -126,12 +128,15 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                 0 -> HomeScreen(
                     state = state,
                     activeEffect = activeEffect,
+                    currentTapMotion = currentTapMotion,
+                    tapMotionTrigger = tapMotionTrigger,
                     statusBanner = statusBanner,
                     levelUpEvent = levelUpEvent,
                     onFeed = viewModel::feedPet,
                     onBathe = viewModel::bathePet,
                     onToggleSleep = viewModel::toggleSleep,
                     onPetAffection = viewModel::petAffection,
+                    onTapPetCharacter = viewModel::onPetCharacterTapped,
                     onCurePet = viewModel::curePet,
                     onClaimMission = viewModel::claimMission,
                     onResetMissions = viewModel::resetMissions,

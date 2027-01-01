@@ -44,6 +44,7 @@ import com.kms0701.mypetworld.model.GameCatalog
 import com.kms0701.mypetworld.model.GameSaveState
 import com.kms0701.mypetworld.model.LevelUpEvent
 import com.kms0701.mypetworld.model.PetState
+import com.kms0701.mypetworld.model.PetTapMotion
 import com.kms0701.mypetworld.ui.components.PetCharacterCanvas
 import com.kms0701.mypetworld.ui.components.RoomBackgroundCanvas
 import com.kms0701.mypetworld.ui.theme.CoralPink
@@ -58,12 +59,15 @@ import com.kms0701.mypetworld.ui.theme.WarmGray
 fun HomeScreen(
     state: GameSaveState,
     activeEffect: CareEffectType,
+    currentTapMotion: PetTapMotion?,
+    tapMotionTrigger: Int,
     statusBanner: String?,
     levelUpEvent: LevelUpEvent?,
     onFeed: (String) -> Unit,
     onBathe: () -> Unit,
     onToggleSleep: () -> Unit,
     onPetAffection: () -> Unit,
+    onTapPetCharacter: () -> Unit,
     onCurePet: () -> Unit,
     onClaimMission: (String) -> Unit,
     onResetMissions: () -> Unit,
@@ -264,7 +268,7 @@ fun HomeScreen(
                         .size(210.dp)
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 12.dp)
-                        .clickable { onPetAffection() },
+                        .clickable { onTapPetCharacter() },
                     contentAlignment = Alignment.Center
                 ) {
                     PetCharacterCanvas(
@@ -273,6 +277,8 @@ fun HomeScreen(
                         isSleeping = pet.isSleeping,
                         isSick = pet.isSick,
                         activeEffect = activeEffect,
+                        tapMotion = currentTapMotion,
+                        tapMotionTrigger = tapMotionTrigger,
                         hatId = pet.equippedHatId,
                         faceId = pet.equippedFaceId,
                         neckId = pet.equippedNeckId,
