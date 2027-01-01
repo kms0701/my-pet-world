@@ -1,6 +1,5 @@
 package com.kms0701.mypetworld.ui.screens.games
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
+import com.kms0701.mypetworld.ui.theme.LavenderPurple
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.WarmGray
 import kotlinx.coroutines.delay
@@ -47,8 +48,25 @@ private data class MemoryCard(
     val isMatched: Boolean = false
 )
 
-private fun createShuffledDeck(): List<MemoryCard> {
-    val symbols = listOf("🐶", "🐱", "🐰", "🍎", "🍰", "⭐")
+private data class MemoryStageConfig(
+    val stage: Int,
+    val rows: Int,
+    val cols: Int,
+    val timeLimitSec: Int,
+    val mismatchDelayMs: Long,
+    val baseCoins: Int,
+    val baseExp: Int
+)
+
+private fun stageConfigFor(stage: Int): MemoryStageConfig = when (stage) {
+    1 -> MemoryStageConfig(1, rows = 4, cols = 3, timeLimitSec = 45, mismatchDelayMs = 620L, baseCoins = 45, baseExp = 25)
+    2 -> MemoryStageConfig(2, rows = 4, cols = 4, timeLimitSec = 50, mismatchDelayMs = 500L, baseCoins = 75, baseExp = 38)
+    else -> MemoryStageConfig(3, rows = 5, cols = 4, timeLimitSec = 55, mismatchDelayMs = 420L, baseCoins = 115, baseExp = 55)
+}
+
+private fun createShuffledDeck(pairCount: Int): List<MemoryCard> {
+    val allSymbols = listOf("🐶", "🐱", "🐰", "🦊", "🐼", "🐧", "🍎", "🍰", "⭐", "🌈")
+    val symbols = allSymbols.take(pairCount)
     return (symbols + symbols).shuffled().mapIndexed { index, emoji ->
         MemoryCard(id = index, emoji = emoji)
     }
@@ -60,13 +78,32 @@ fun MemoryCardGame(
     onFinish: (coins: Int, exp: Int, moves: Int) -> Unit,
     onBack: () -> Unit
 ) {
-    var cards by remember { mutableStateOf(createShuffledDeck()) }
-    var firstSelectedId by remember { mutableStateOf<Int?>(null) }
-    var secondSelectedId by remember { mutableStateOf<Int?>(null) }
-    var moves by remember { mutableIntStateOf(0) }
-    var isChecking by remember { mutableStateOf(false) }
-    var isWon by remember { mutableStateOf(false) }
+    var stage by remember { mutableIntStateOf(1) }
+    val config = stageConfigFor(stage)
+
+    var cards by remember(stage) { mutableStateOf(createShuffledDeck((config.rows * config.cols) / 2)) }
+    var firstSelectedId by remember(stage) { mutableStateOf<Int?>(null) }
+    var secondSelectedId by remember(stage) { mutableStateOf<Int?>(null) }
+    var moves by remember(stage) { mutableIntStateOf(0) }
+    var timeLeft by remember(stage) { mutableIntStateOf(config.timeLimitSec) }
+    var isChecking by remember(stage) { mutableStateOf(false) }
+    var isWon by remember(stage) { mutableStateOf(false) }
+    var isTimeOut by remember(stage) { mutableStateOf(false) }
+    var totalCoinsEarned by remember { mutableIntStateOf(0) }
+    var totalExpEarned by remember { mutableIntStateOf(0) }
     var rewardClaimed by remember { mutableStateOf(false) }
+
+    // Countdown timer
+    LaunchedEffect(stage, isWon, isTimeOut) {
+        while (!isWon && !isTimeOut && timeLeft > 0) {
+            delay(1000L)
+            timeLeft = (timeLeft - 1).coerceAtLeast(0)
+            if (timeLeft == 0 && !isWon) {
+                isTimeOut = true
+                onPlaySound(SoundEffect.GAME_FAIL)
+            }
+        }
+    }
 
     LaunchedEffect(secondSelectedId) {
         val firstId = firstSelectedId ?: return@LaunchedEffect
@@ -76,12 +113,12 @@ fun MemoryCardGame(
         val c2 = cards.first { it.id == secondId }
         if (c1.emoji == c2.emoji) {
             onPlaySound(SoundEffect.COIN)
-            delay(280L)
+            delay(240L)
             cards = cards.map {
                 if (it.id == firstId || it.id == secondId) it.copy(isMatched = true) else it
             }
         } else {
-            delay(650L)
+            delay(config.mismatchDelayMs)
             cards = cards.map {
                 if (it.id == firstId || it.id == secondId) it.copy(isFaceUp = false) else it
             }
@@ -92,17 +129,20 @@ fun MemoryCardGame(
 
         if (cards.all { it.isMatched } && !isWon) {
             isWon = true
+            val stageCoins = (config.baseCoins + timeLeft).coerceIn(config.baseCoins, config.baseCoins + 45)
+            totalCoinsEarned += stageCoins
+            totalExpEarned += config.baseExp
             onPlaySound(SoundEffect.GAME_WIN)
         }
     }
 
-    val earnedCoins = (90 - (moves - 6).coerceAtLeast(0) * 4).coerceIn(30, 90)
-    val earnedExp = 28
+    val finalCoins = if (totalCoinsEarned > 0) totalCoinsEarned else 12
+    val finalExp = if (totalExpEarned > 0) totalExpEarned else 10
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -111,29 +151,36 @@ fun MemoryCardGame(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
-                Text("← 나가기")
+                Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🃏 카드 뒤집기", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Text("시도: ${moves}회", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🃏 카드 뒤집기", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        text = "🔥 STAGE $stage (${config.rows}×${config.cols})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = LavenderPurple,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("⏱️ ${timeLeft}초", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = CoralPink)
+                Text("시도 ${moves}회", fontSize = 11.sp, color = WarmGray)
+            }
         }
 
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = "같은 그림의 카드 6쌍을 모두 찾아보세요!",
-            fontSize = 14.sp,
-            color = WarmGray
-        )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // 4 rows x 3 columns grid
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (row in 0 until 4) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            for (row in 0 until config.rows) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    for (col in 0 until 3) {
-                        val card = cards[row * 3 + col]
+                    for (col in 0 until config.cols) {
+                        val card = cards[row * config.cols + col]
                         val bg = when {
                             card.isMatched -> Color(0xFFD8F3DC)
                             card.isFaceUp -> Color.White
@@ -142,9 +189,9 @@ fun MemoryCardGame(
                         Card(
                             modifier = Modifier
                                 .weight(1f)
-                                .aspectRatio(0.95f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable(enabled = !isChecking && !card.isFaceUp && !card.isMatched && !isWon) {
+                                .aspectRatio(if (config.rows >= 5) 1.05f else 0.96f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = !isChecking && !card.isFaceUp && !card.isMatched && !isWon && !isTimeOut) {
                                     onPlaySound(SoundEffect.TAP)
                                     cards = cards.map {
                                         if (it.id == card.id) it.copy(isFaceUp = true) else it
@@ -156,9 +203,9 @@ fun MemoryCardGame(
                                         secondSelectedId = card.id
                                     }
                                 },
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = bg),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -166,7 +213,11 @@ fun MemoryCardGame(
                             ) {
                                 Text(
                                     text = if (card.isFaceUp || card.isMatched) card.emoji else "❓",
-                                    fontSize = if (card.isFaceUp || card.isMatched) 38.sp else 28.sp
+                                    fontSize = when {
+                                        config.cols >= 4 && (card.isFaceUp || card.isMatched) -> 28.sp
+                                        card.isFaceUp || card.isMatched -> 36.sp
+                                        else -> 22.sp
+                                    }
                                 )
                             }
                         }
@@ -175,9 +226,9 @@ fun MemoryCardGame(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
 
-        if (isWon) {
+        if (isWon || isTimeOut) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -186,42 +237,45 @@ fun MemoryCardGame(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("🎉 모두 맞혔어요! (${moves}회)", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-                    Spacer(Modifier.height(6.dp))
-                    Text("보상: 🪙 +$earnedCoins 코인  ·  ⭐ +$earnedExp EXP", fontWeight = FontWeight.Bold, color = MintGreen)
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isWon) "🎉 STAGE $stage 클리어! (${moves}회)" else "⏰ 시간 초과! (STAGE $stage)",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = DeepCocoa
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "누적 보상: 🪙 +$finalCoins 코인 · ⭐ +$finalExp EXP",
+                        fontWeight = FontWeight.Bold,
+                        color = MintGreen,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isWon && stage < 3) {
+                            Button(
+                                onClick = { stage += 1 },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("🔥 STAGE ${stage + 1} 도전!", fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Button(
                             onClick = {
                                 if (!rewardClaimed) {
                                     rewardClaimed = true
-                                    onFinish(earnedCoins, earnedExp, moves)
+                                    onFinish(finalCoins, finalExp, moves)
                                 }
                                 onBack()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("보상 받고 돌아가기", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                if (!rewardClaimed) {
-                                    onFinish(earnedCoins, earnedExp, moves)
-                                }
-                                cards = createShuffledDeck()
-                                firstSelectedId = null
-                                secondSelectedId = null
-                                moves = 0
-                                isWon = false
-                                rewardClaimed = false
-                            },
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("다시 하기")
+                            Text("보상 받기", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

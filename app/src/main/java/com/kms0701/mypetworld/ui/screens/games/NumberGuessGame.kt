@@ -32,10 +32,25 @@ import androidx.compose.ui.unit.sp
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
+import com.kms0701.mypetworld.ui.theme.LavenderPurple
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.SkyBlue
-import com.kms0701.mypetworld.ui.theme.WarmGray
 import kotlin.random.Random
+
+private data class GuessRoundConfig(
+    val round: Int,
+    val maxNumber: Int,
+    val maxAttempts: Int,
+    val baseCoins: Int,
+    val baseExp: Int
+)
+
+private fun guessConfigFor(round: Int): GuessRoundConfig = when (round) {
+    1 -> GuessRoundConfig(1, maxNumber = 50, maxAttempts = 7, baseCoins = 35, baseExp = 24)
+    2 -> GuessRoundConfig(2, maxNumber = 100, maxAttempts = 7, baseCoins = 55, baseExp = 34)
+    3 -> GuessRoundConfig(3, maxNumber = 250, maxAttempts = 8, baseCoins = 85, baseExp = 46)
+    else -> GuessRoundConfig(round, maxNumber = 500, maxAttempts = 9, baseCoins = 120, baseExp = 60)
+}
 
 @Composable
 fun NumberGuessGame(
@@ -43,28 +58,38 @@ fun NumberGuessGame(
     onFinish: (coins: Int, exp: Int, won: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    var secret by remember { mutableIntStateOf(Random.nextInt(1, 51)) }
-    var inputText by remember { mutableStateOf("") }
-    var attemptsLeft by remember { mutableIntStateOf(7) }
-    var minHint by remember { mutableIntStateOf(1) }
-    var maxHint by remember { mutableIntStateOf(50) }
-    var feedback by remember { mutableStateOf("1부터 50 사이의 비밀 숫자를 맞혀보세요!") }
-    var gameEnded by remember { mutableStateOf(false) }
-    var won by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(1) }
+    val config = guessConfigFor(round)
+
+    var secret by remember(round) { mutableIntStateOf(Random.nextInt(1, config.maxNumber + 1)) }
+    var inputText by remember(round) { mutableStateOf("") }
+    var attemptsLeft by remember(round) { mutableIntStateOf(config.maxAttempts) }
+    var minHint by remember(round) { mutableIntStateOf(1) }
+    var maxHint by remember(round) { mutableIntStateOf(config.maxNumber) }
+    var feedback by remember(round) { mutableStateOf("1부터 ${config.maxNumber} 사이의 비밀 숫자를 맞혀보세요!") }
+    var gameEnded by remember(round) { mutableStateOf(false) }
+    var won by remember(round) { mutableStateOf(false) }
+
+    var totalCoinsEarned by remember { mutableIntStateOf(0) }
+    var totalExpEarned by remember { mutableIntStateOf(0) }
+    var anyWon by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
     fun submitGuess() {
         val guess = inputText.toIntOrNull()
-        if (guess == null || guess !in 1..50) {
-            feedback = "1~50 사이의 숫자를 입력해 주세요!"
+        if (guess == null || guess !in 1..config.maxNumber) {
+            feedback = "1~${config.maxNumber} 사이의 숫자를 입력해 주세요!"
             return
         }
         inputText = ""
         if (guess == secret) {
             won = true
+            anyWon = true
             gameEnded = true
+            totalCoinsEarned += config.baseCoins + attemptsLeft * 8
+            totalExpEarned += config.baseExp
             onPlaySound(SoundEffect.GAME_WIN)
-            feedback = "🎉 정답! 비밀 숫자는 $secret 이었어요!"
+            feedback = "🎉 ROUND $round 정답! 비밀 숫자는 $secret 이었어요!"
         } else {
             attemptsLeft -= 1
             if (attemptsLeft <= 0) {
@@ -84,8 +109,8 @@ fun NumberGuessGame(
         }
     }
 
-    val earnedCoins = if (won) 35 + attemptsLeft * 10 else 12
-    val earnedExp = if (won) 26 else 10
+    val finalCoins = if (totalCoinsEarned > 0) totalCoinsEarned else 12
+    val finalExp = if (totalExpEarned > 0) totalExpEarned else 10
 
     Column(
         modifier = Modifier
@@ -99,13 +124,24 @@ fun NumberGuessGame(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
-                Text("← 나가기")
+                Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🔢 숫자 맞히기", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Text("기회: ${attemptsLeft}회", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🔢 숫자 맞히기", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        text = "🔥 ROUND $round (1~${config.maxNumber})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = LavenderPurple,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text("기회: ${attemptsLeft}회", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoralPink)
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -116,7 +152,7 @@ fun NumberGuessGame(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
+                    .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
@@ -131,15 +167,15 @@ fun NumberGuessGame(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = feedback,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = DeepCocoa,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Surface(
                     color = Color(0xFFFFF8F0),
                     shape = RoundedCornerShape(16.dp),
@@ -147,17 +183,17 @@ fun NumberGuessGame(
                 ) {
                     Text(
                         text = if (inputText.isEmpty()) "?" else inputText,
-                        fontSize = 36.sp,
+                        fontSize = 34.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = CoralPink,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 12.dp)
+                        modifier = Modifier.padding(vertical = 10.dp)
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         if (!gameEnded) {
             val rows = listOf(
@@ -166,11 +202,11 @@ fun NumberGuessGame(
                 listOf("7", "8", "9"),
                 listOf("⌫", "0", "확인")
             )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 rows.forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         row.forEach { key ->
                             val isConfirm = key == "확인"
@@ -185,13 +221,13 @@ fun NumberGuessGame(
                                         }
                                         else -> {
                                             onPlaySound(SoundEffect.TAP)
-                                            if (inputText.length < 2) inputText += key
+                                            if (inputText.length < 3) inputText += key
                                         }
                                     }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp),
+                                    .height(54.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = when {
@@ -202,7 +238,7 @@ fun NumberGuessGame(
                                     contentColor = if (isConfirm) Color.White else DeepCocoa
                                 )
                             ) {
-                                Text(key, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(key, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
@@ -217,54 +253,44 @@ fun NumberGuessGame(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
+                        .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (won) "🏆 대단해요!" else "💪 다음엔 꼭 맞힐 수 있어요!",
+                        text = if (won) "🏆 ROUND $round 클리어!" else "💪 ROUND $round 종료!",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = DeepCocoa
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "보상: 🪙 +$earnedCoins 코인  ·  ⭐ +$earnedExp EXP",
+                        text = "누적 보상: 🪙 +$finalCoins 코인 · ⭐ +$finalExp EXP",
                         fontWeight = FontWeight.Bold,
                         color = MintGreen
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (won) {
+                            Button(
+                                onClick = { round += 1 },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("🔥 ROUND ${round + 1} 도전!", fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Button(
                             onClick = {
                                 if (!rewardClaimed) {
                                     rewardClaimed = true
-                                    onFinish(earnedCoins, earnedExp, won)
+                                    onFinish(finalCoins, finalExp, anyWon)
                                 }
                                 onBack()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MintGreen),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("보상 받고 나가기", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                if (!rewardClaimed) {
-                                    onFinish(earnedCoins, earnedExp, won)
-                                }
-                                secret = Random.nextInt(1, 51)
-                                inputText = ""
-                                attemptsLeft = 7
-                                minHint = 1
-                                maxHint = 50
-                                feedback = "1부터 50 사이의 비밀 숫자를 맞혀보세요!"
-                                gameEnded = false
-                                won = false
-                                rewardClaimed = false
-                            },
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("다시 도전")
+                            Text("보상 받기", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

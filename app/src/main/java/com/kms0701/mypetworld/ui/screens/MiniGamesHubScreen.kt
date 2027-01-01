@@ -117,7 +117,7 @@ fun MiniGamesHubScreen(
                 MiniGameCard(
                     emoji = "🃏",
                     title = "카드 뒤집기",
-                    description = "12장의 카드 속에서 같은 그림 6쌍을 찾아보세요!",
+                    description = "STAGE 1(4×3) → 2(4×4) → 3(5×4) 시간제한 단계별 도전!",
                     recordText = if (state.bestMemoryMoves > 0) "최고 기록: ${state.bestMemoryMoves}회" else "도전 전",
                     bgColor = Color(0xFFFFE5EC),
                     accentColor = CoralPink,
@@ -131,7 +131,7 @@ fun MiniGamesHubScreen(
                 MiniGameCard(
                     emoji = "🔢",
                     title = "숫자 맞히기",
-                    description = "UP · DOWN 힌트를 보고 1~50 비밀 숫자를 맞혀요!",
+                    description = "1~50 → 1~100 → 1~250 → 1~500 라운드마다 범위 확장!",
                     recordText = "성공 횟수: ${state.numberGuessWins}회",
                     bgColor = Color(0xFFE0F2FE),
                     accentColor = SkyBlue,
@@ -145,7 +145,7 @@ fun MiniGamesHubScreen(
                 MiniGameCard(
                     emoji = "🍎",
                     title = "과일 잡기",
-                    description = "하늘에서 떨어지는 과일과 별을 바구니로 받아내세요!",
+                    description = "Lv.1→Lv.4 FEVER! 갈수록 빨라지고 바람·폭탄이 늘어나요!",
                     recordText = "최고 점수: ${state.bestFruitScore}점",
                     bgColor = Color(0xFFD8F3DC),
                     accentColor = MintGreen,
@@ -159,7 +159,7 @@ fun MiniGamesHubScreen(
                 MiniGameCard(
                     emoji = "🚀",
                     title = "장애물 피하기",
-                    description = "터치 점프로 장애물을 뛰어넘고 코인을 모아요!",
+                    description = "Lv.1→Lv.6 가속 러너! 높은 기둥·비행 장애물까지 등장!",
                     recordText = "최고 기록: ${state.bestDodgeScore}점",
                     bgColor = Color(0xFFF3E8FF),
                     accentColor = LavenderPurple,

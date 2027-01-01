@@ -18,6 +18,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +48,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
+import com.kms0701.mypetworld.ui.theme.LavenderPurple
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.WarmGray
 import kotlin.math.abs
@@ -55,7 +57,7 @@ import kotlin.random.Random
 private enum class FallingKind(val points: Int, val color: Color) {
     APPLE(10, Color(0xFFFF595E)),
     BERRY(15, Color(0xFFFF8FAB)),
-    STAR(30, Color(0xFFFFB703)),
+    STAR(35, Color(0xFFFFB703)),
     BOMB(-20, Color(0xFF3A3A3A))
 }
 
@@ -63,6 +65,7 @@ private data class FallingItem(
     val id: Int,
     val x: Float,
     val y: Float,
+    val vx: Float,
     val speed: Float,
     val kind: FallingKind
 )
@@ -73,13 +76,18 @@ fun FruitCatchGame(
     onFinish: (coins: Int, exp: Int, score: Int) -> Unit,
     onBack: () -> Unit
 ) {
+    val totalDurationSec = 35
     var playerX by remember { mutableFloatStateOf(0.5f) }
     var items by remember { mutableStateOf<List<FallingItem>>(emptyList()) }
     var score by remember { mutableIntStateOf(0) }
-    var timeLeft by remember { mutableIntStateOf(25) }
+    var lives by remember { mutableIntStateOf(3) }
+    var timeLeft by remember { mutableIntStateOf(totalDurationSec) }
     var isRunning by remember { mutableStateOf(true) }
     var isPaused by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
+
+    val elapsedSec = totalDurationSec - timeLeft
+    val difficultyLevel = (elapsedSec / 9 + 1).coerceIn(1, 4)
 
     // Auto-pause when app goes to background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -93,7 +101,7 @@ fun FruitCatchGame(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // VSync frame-synchronized loop with clamped deltaTime
+    // VSync frame-synchronized loop with progressive difficulty
     LaunchedEffect(isRunning, isPaused) {
         if (!isRunning || isPaused) return@LaunchedEffect
         var nextId = (items.maxOfOrNull { it.id } ?: 0) + 1
@@ -101,7 +109,7 @@ fun FruitCatchGame(
         var secAccum = 0f
         var lastFrameNanos = 0L
 
-        while (isRunning && !isPaused && timeLeft > 0) {
+        while (isRunning && !isPaused && timeLeft > 0 && lives > 0) {
             val frameNanos = withFrameNanos { it }
             if (lastFrameNanos == 0L) {
                 lastFrameNanos = frameNanos
@@ -118,50 +126,79 @@ fun FruitCatchGame(
                 timeLeft = (timeLeft - 1).coerceAtLeast(0)
             }
 
-            if (spawnTimer >= 0.50f) {
+            val phase = ((totalDurationSec - timeLeft) / 9 + 1).coerceIn(1, 4)
+            val spawnInterval = when (phase) {
+                1 -> 0.50f
+                2 -> 0.37f
+                3 -> 0.28f
+                else -> 0.21f
+            }
+            val speedMult = when (phase) {
+                1 -> 1.00f
+                2 -> 1.28f
+                3 -> 1.56f
+                else -> 1.88f
+            }
+            val bombChance = when (phase) {
+                1 -> 0.15f
+                2 -> 0.24f
+                3 -> 0.32f
+                else -> 0.38f
+            }
+
+            if (spawnTimer >= spawnInterval) {
                 spawnTimer = 0f
                 val roll = Random.nextFloat()
                 val kind = when {
-                    roll < 0.48f -> FallingKind.APPLE
-                    roll < 0.72f -> FallingKind.BERRY
-                    roll < 0.84f -> FallingKind.STAR
-                    else -> FallingKind.BOMB
+                    roll < bombChance -> FallingKind.BOMB
+                    roll < bombChance + 0.14f -> FallingKind.STAR
+                    roll < bombChance + 0.42f -> FallingKind.BERRY
+                    else -> FallingKind.APPLE
                 }
+                val windVx = if (phase >= 3) (Random.nextFloat() - 0.5f) * (0.22f * (phase - 2)) else 0f
                 items = items + FallingItem(
                     id = nextId++,
                     x = Random.nextFloat() * 0.82f + 0.09f,
                     y = 0.02f,
-                    speed = Random.nextFloat() * 0.25f + 0.42f,
+                    vx = windVx,
+                    speed = (Random.nextFloat() * 0.24f + 0.42f) * speedMult,
                     kind = kind
                 )
             }
 
             val remaining = mutableListOf<FallingItem>()
             for (item in items) {
+                var nx = item.x + item.vx * dt
+                var nvx = item.vx
+                if (nx < 0.06f || nx > 0.94f) {
+                    nx = nx.coerceIn(0.06f, 0.94f)
+                    nvx = -nvx
+                }
                 val ny = item.y + item.speed * dt
-                val caught = ny in 0.80f..0.92f && abs(item.x - playerX) < 0.13f
+                val caught = ny in 0.80f..0.92f && abs(nx - playerX) < 0.125f
                 if (caught) {
                     if (item.kind == FallingKind.BOMB) {
                         score = (score + item.kind.points).coerceAtLeast(0)
+                        lives = (lives - 1).coerceAtLeast(0)
                         onPlaySound(SoundEffect.GAME_FAIL)
                     } else {
-                        score += item.kind.points
+                        score += item.kind.points + (phase - 1) * 3
                         onPlaySound(SoundEffect.COIN)
                     }
                 } else if (ny < 1.03f) {
-                    remaining += item.copy(y = ny)
+                    remaining += item.copy(x = nx, vx = nvx, y = ny)
                 }
             }
             items = remaining
         }
-        if (timeLeft <= 0 && isRunning) {
+        if ((timeLeft <= 0 || lives <= 0) && isRunning) {
             isRunning = false
-            onPlaySound(SoundEffect.GAME_WIN)
+            onPlaySound(if (lives > 0) SoundEffect.GAME_WIN else SoundEffect.GAME_FAIL)
         }
     }
 
-    val earnedCoins = (score / 2).coerceIn(15, 110)
-    val earnedExp = (score / 4).coerceIn(12, 45)
+    val earnedCoins = (score / 2).coerceIn(15, 160)
+    val earnedExp = (score / 4).coerceIn(12, 65)
 
     Column(
         modifier = Modifier
@@ -177,9 +214,20 @@ fun FruitCatchGame(
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
                 Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🍎 과일 잡기", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("⏱️ ${timeLeft}초", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🍎 과일 잡기", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        text = if (difficultyLevel == 4) "🔥 Lv.4 FEVER!" else "🔥 난이도 Lv.$difficultyLevel",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (difficultyLevel == 4) CoralPink else LavenderPurple,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("⏱️ ${timeLeft}초", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoralPink)
                 if (isRunning) {
                     OutlinedButton(
                         onClick = { isPaused = !isPaused },
@@ -191,14 +239,25 @@ fun FruitCatchGame(
             }
         }
 
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "생명: " + "❤️".repeat(lives) + "🖤".repeat((3 - lives).coerceAtLeast(0)),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "점수: ${score}점 (시간이 갈수록 빨라지고 바람이 불어요!)",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = WarmGray
+            )
+        }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = "점수: ${score}점  (좌우로 드래그해서 과일·별을 잡고 폭탄은 피하세요!)",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = WarmGray
-        )
-        Spacer(Modifier.height(10.dp))
 
         Box(
             modifier = Modifier
@@ -249,7 +308,7 @@ fun FruitCatchGame(
                     }
                 }
 
-                val basketW = w * 0.22f
+                val basketW = w * 0.21f
                 val basketH = h * 0.065f
                 val bx = playerX * w - basketW / 2f
                 val by = h * 0.83f
@@ -321,9 +380,14 @@ fun FruitCatchGame(
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("🎉 게임 종료!", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                        Text(
+                            text = if (lives <= 0) "💥 폭탄에 맞았어요!" else "🎉 완주 성공!",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DeepCocoa
+                        )
                         Spacer(Modifier.height(6.dp))
-                        Text("최종 점수: ${score}점", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+                        Text("최종 점수: ${score}점 (도달 Lv.$difficultyLevel)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = CoralPink)
                         Spacer(Modifier.height(6.dp))
                         Text("보상: 🪙 +$earnedCoins 코인  ·  ⭐ +$earnedExp EXP", fontWeight = FontWeight.Bold, color = MintGreen)
                         Spacer(Modifier.height(14.dp))
@@ -348,7 +412,8 @@ fun FruitCatchGame(
                                     }
                                     items = emptyList()
                                     score = 0
-                                    timeLeft = 25
+                                    lives = 3
+                                    timeLeft = totalDurationSec
                                     playerX = 0.5f
                                     rewardClaimed = false
                                     isPaused = false

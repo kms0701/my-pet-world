@@ -17,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,16 +47,24 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
+import com.kms0701.mypetworld.ui.theme.LavenderPurple
 import com.kms0701.mypetworld.ui.theme.MintGreen
 import com.kms0701.mypetworld.ui.theme.WarmGray
 import kotlin.math.abs
 import kotlin.random.Random
 
+private enum class RunnerEntityKind {
+    GROUND_ROCK,
+    TALL_PILLAR,
+    FLYING_HAZARD,
+    COIN
+}
+
 private data class RunnerObstacle(
     val id: Int,
     val x: Float,
     val height: Float,
-    val isCoin: Boolean = false
+    val kind: RunnerEntityKind
 )
 
 @Composable
@@ -75,6 +84,9 @@ fun ObstacleDodgeGame(
     var isPaused by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
+    val difficultyLevel = (score / 80 + 1).coerceIn(1, 6)
+    val speedFactor = (1.0f + (score / 220f)).coerceAtMost(2.2f)
+
     // Auto-pause when app goes to background
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -90,13 +102,13 @@ fun ObstacleDodgeGame(
     fun jump() {
         if (!isRunning || isPaused) return
         if (jumpsLeft > 0) {
-            velocityY = -0.95f
+            velocityY = -0.98f
             jumpsLeft -= 1
             onPlaySound(SoundEffect.JUMP)
         }
     }
 
-    // VSync frame-synchronized loop with clamped deltaTime
+    // VSync frame-synchronized loop with escalating speed & obstacle patterns
     LaunchedEffect(isRunning, isPaused) {
         if (!isRunning || isPaused) return@LaunchedEffect
         var nextId = (obstacles.maxOfOrNull { it.id } ?: 0) + 1
@@ -113,15 +125,18 @@ fun ObstacleDodgeGame(
             val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
             lastFrameNanos = frameNanos
 
-            val speed = (0.55f + score * 0.0012f).coerceAtMost(0.95f)
+            val phase = (score / 80 + 1).coerceIn(1, 6)
+            val speed = (0.58f + score * 0.0022f).coerceAtMost(1.28f)
+            val spawnInterval = (1.12f - (phase - 1) * 0.10f).coerceAtLeast(0.60f)
+
             spawnTimer += dt
-            scoreAccum += dt * 15f
+            scoreAccum += dt * (16f + phase * 2f)
             if (scoreAccum >= 1f) {
                 score += scoreAccum.toInt()
                 scoreAccum -= scoreAccum.toInt()
             }
 
-            velocityY += 2.6f * dt
+            velocityY += 2.75f * dt
             petY += velocityY * dt
             if (petY >= groundY) {
                 petY = groundY
@@ -129,20 +144,41 @@ fun ObstacleDodgeGame(
                 jumpsLeft = 2
             }
 
-            if (spawnTimer >= 1.15f) {
-                spawnTimer = Random.nextFloat() * 0.25f
+            if (spawnTimer >= spawnInterval) {
+                spawnTimer = Random.nextFloat() * 0.18f
+                val roll = Random.nextFloat()
+                val kind = when {
+                    phase >= 3 && roll < 0.28f -> RunnerEntityKind.FLYING_HAZARD
+                    phase >= 2 && roll < 0.62f -> RunnerEntityKind.TALL_PILLAR
+                    else -> RunnerEntityKind.GROUND_ROCK
+                }
+                val hVal = when (kind) {
+                    RunnerEntityKind.GROUND_ROCK -> Random.nextFloat() * 0.04f + 0.08f
+                    RunnerEntityKind.TALL_PILLAR -> Random.nextFloat() * 0.04f + 0.15f
+                    RunnerEntityKind.FLYING_HAZARD -> Random.nextFloat() * 0.06f + 0.18f
+                    RunnerEntityKind.COIN -> 0.22f
+                }
                 obstacles = obstacles + RunnerObstacle(
                     id = nextId++,
                     x = 1.12f,
-                    height = Random.nextFloat() * 0.05f + 0.08f,
-                    isCoin = false
+                    height = hVal,
+                    kind = kind
                 )
+                // Lv.4+ occasionally spawns a trailing rock for double-jump challenge
+                if (phase >= 4 && kind == RunnerEntityKind.GROUND_ROCK && Random.nextFloat() < 0.35f) {
+                    obstacles = obstacles + RunnerObstacle(
+                        id = nextId++,
+                        x = 1.32f,
+                        height = 0.09f,
+                        kind = RunnerEntityKind.GROUND_ROCK
+                    )
+                }
                 if (Random.nextFloat() < 0.55f) {
                     obstacles = obstacles + RunnerObstacle(
                         id = nextId++,
                         x = 1.28f,
-                        height = 0.22f,
-                        isCoin = true
+                        height = 0.24f,
+                        kind = RunnerEntityKind.COIN
                     )
                 }
             }
@@ -151,19 +187,28 @@ fun ObstacleDodgeGame(
             var hit = false
             for (ob in obstacles) {
                 val nx = ob.x - speed * dt
-                if (ob.isCoin) {
-                    val coinY = groundY - ob.height
-                    if (abs(nx - 0.22f) < 0.08f && abs(petY - coinY) < 0.11f) {
-                        bonusCoins += 8
-                        score += 15
-                        onPlaySound(SoundEffect.COIN)
-                        continue
+                when (ob.kind) {
+                    RunnerEntityKind.COIN -> {
+                        val coinY = groundY - ob.height
+                        if (abs(nx - 0.22f) < 0.08f && abs(petY - coinY) < 0.11f) {
+                            bonusCoins += 8 + phase
+                            score += 18
+                            onPlaySound(SoundEffect.COIN)
+                            continue
+                        }
                     }
-                } else {
-                    val hitX = abs(nx - 0.22f) < 0.065f
-                    val hitY = petY > (groundY - ob.height + 0.02f)
-                    if (hitX && hitY) {
-                        hit = true
+                    RunnerEntityKind.FLYING_HAZARD -> {
+                        val hazardY = groundY - ob.height
+                        if (abs(nx - 0.22f) < 0.065f && abs((petY - 0.05f) - hazardY) < 0.075f) {
+                            hit = true
+                        }
+                    }
+                    RunnerEntityKind.GROUND_ROCK, RunnerEntityKind.TALL_PILLAR -> {
+                        val hitX = abs(nx - 0.22f) < 0.062f
+                        val hitY = petY > (groundY - ob.height + 0.02f)
+                        if (hitX && hitY) {
+                            hit = true
+                        }
                     }
                 }
                 if (nx > -0.15f) {
@@ -179,8 +224,8 @@ fun ObstacleDodgeGame(
         }
     }
 
-    val earnedCoins = (score / 5 + bonusCoins).coerceIn(12, 120)
-    val earnedExp = (score / 8).coerceIn(10, 45)
+    val earnedCoins = (score / 4 + bonusCoins).coerceIn(14, 165)
+    val earnedExp = (score / 7).coerceIn(10, 65)
 
     Column(
         modifier = Modifier
@@ -196,9 +241,20 @@ fun ObstacleDodgeGame(
             OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
                 Text("← 나가기", fontSize = 12.sp)
             }
-            Text("🚀 장애물 피하기", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("점수: $score", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🚀 장애물 피하기", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
+                Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        text = "🔥 Lv.$difficultyLevel · 속도 x${"%.1f".format(speedFactor)}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (difficultyLevel >= 4) CoralPink else LavenderPurple,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("점수: $score", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CoralPink)
                 if (isRunning) {
                     OutlinedButton(
                         onClick = { isPaused = !isPaused },
@@ -210,14 +266,14 @@ fun ObstacleDodgeGame(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
-            text = "화면을 터치해 점프! (2단 점프 가능 · 노란 코인을 모으세요!)",
-            fontSize = 12.sp,
+            text = "터치 점프(2단 점프)! Lv.2 높은 기둥 · Lv.3 비행 장애물 등장!",
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = WarmGray
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         Box(
             modifier = Modifier
@@ -246,25 +302,45 @@ fun ObstacleDodgeGame(
 
                 obstacles.forEach { ob ->
                     val ox = ob.x * w
-                    if (ob.isCoin) {
-                        val cy = (groundY - ob.height) * h
-                        drawCircle(Color(0xFFFFB703), radius = w * 0.036f, center = Offset(ox, cy))
-                        drawCircle(Color(0xFFFFF3B0), radius = w * 0.018f, center = Offset(ox, cy))
-                    } else {
-                        val oh = ob.height * h
-                        val ow = w * 0.085f
-                        drawRoundRect(
-                            color = Color(0xFF9C6644),
-                            topLeft = Offset(ox - ow / 2f, gy - oh),
-                            size = Size(ow, oh),
-                            cornerRadius = CornerRadius(14f, 14f)
-                        )
+                    when (ob.kind) {
+                        RunnerEntityKind.COIN -> {
+                            val cy = (groundY - ob.height) * h
+                            drawCircle(Color(0xFFFFB703), radius = w * 0.036f, center = Offset(ox, cy))
+                            drawCircle(Color(0xFFFFF3B0), radius = w * 0.018f, center = Offset(ox, cy))
+                        }
+                        RunnerEntityKind.FLYING_HAZARD -> {
+                            val cy = (groundY - ob.height) * h
+                            val r = w * 0.045f
+                            drawCircle(Color(0xFFE63946), radius = r, center = Offset(ox, cy))
+                            drawOval(Color(0xFFFFB3C6), Offset(ox - r * 1.1f, cy - r * 0.65f), Size(r * 0.9f, r * 0.45f))
+                            drawCircle(Color.White, radius = r * 0.25f, center = Offset(ox - r * 0.25f, cy - r * 0.1f))
+                        }
+                        RunnerEntityKind.TALL_PILLAR -> {
+                            val oh = ob.height * h
+                            val ow = w * 0.080f
+                            drawRoundRect(
+                                color = Color(0xFF6D597A),
+                                topLeft = Offset(ox - ow / 2f, gy - oh),
+                                size = Size(ow, oh),
+                                cornerRadius = CornerRadius(14f, 14f)
+                            )
+                        }
+                        RunnerEntityKind.GROUND_ROCK -> {
+                            val oh = ob.height * h
+                            val ow = w * 0.085f
+                            drawRoundRect(
+                                color = Color(0xFF9C6644),
+                                topLeft = Offset(ox - ow / 2f, gy - oh),
+                                size = Size(ow, oh),
+                                cornerRadius = CornerRadius(14f, 14f)
+                            )
+                        }
                     }
                 }
 
                 val px = w * 0.22f
                 val py = petY * h
-                val pr = w * 0.062f
+                val pr = w * 0.060f
                 drawCircle(Color(0xFFFF8FAB), radius = pr, center = Offset(px, py - pr))
                 drawCircle(Color(0xFFFF8FAB), radius = pr * 0.42f, center = Offset(px - pr * 0.55f, py - pr * 1.72f))
                 drawCircle(Color(0xFFFF8FAB), radius = pr * 0.42f, center = Offset(px + pr * 0.55f, py - pr * 1.72f))
@@ -327,7 +403,7 @@ fun ObstacleDodgeGame(
                     ) {
                         Text("🏁 달리기 완료!", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
                         Spacer(Modifier.height(6.dp))
-                        Text("기록: ${score}점", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+                        Text("기록: ${score}점 (도달 Lv.$difficultyLevel)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = CoralPink)
                         Spacer(Modifier.height(6.dp))
                         Text("보상: 🪙 +$earnedCoins 코인  ·  ⭐ +$earnedExp EXP", fontWeight = FontWeight.Bold, color = MintGreen)
                         Spacer(Modifier.height(14.dp))
