@@ -99,10 +99,12 @@ enum class GrowthStage(
     BABY("아기", 1, "갓 알에서 깨어난 보들보들 아기 시절이에요.", "🍼"),
     CHILD("어린이", 3, "호기심이 가득하고 활발한 어린이로 자랐어요!", "🌱"),
     TEEN("청소년", 6, "눈빛이 반짝반짝! 씩씩한 청소년 펫이에요.", "⭐"),
-    ADULT("성체", 9, "사랑으로 가득 자란 빛나는 성체 펫이에요!", "👑");
+    ADULT("성체", 9, "사랑으로 가득 자란 멋진 성체 펫이에요!", "👑"),
+    LEGEND("전설", 15, "무지개빛 날개와 축복이 깃든 전설의 펫이에요!", "🌟");
 
     companion object {
         fun fromLevel(level: Int): GrowthStage = when {
+            level >= LEGEND.minLevel -> LEGEND
             level >= ADULT.minLevel -> ADULT
             level >= TEEN.minLevel -> TEEN
             level >= CHILD.minLevel -> CHILD
@@ -177,6 +179,15 @@ data class PetState(
     val growthStage: GrowthStage get() = GrowthStage.fromLevel(level)
     val expToNextLevel: Int get() = 40 + (level - 1) * 25
     val codexKey: String get() = codexKeyFor(species, growthStage)
+    val coinBonusPercent: Int get() = (level / 3) * 5
+    val title: String
+        get() = when {
+            level >= 15 -> "🌟 전설의 수호자"
+            level >= 9 -> "👑 최고의 파트너"
+            level >= 5 -> "💛 단짝 친구"
+            level >= 3 -> "🌱 호기심 탐험가"
+            else -> "🐣 새싹 친구"
+        }
 
     val mood: PetMood
         get() = when {
@@ -193,6 +204,29 @@ data class PetState(
             "${species.name}_${stage.name}"
     }
 }
+
+data class MissionItem(
+    val id: String,
+    val title: String,
+    val emoji: String,
+    val current: Int,
+    val target: Int,
+    val rewardExp: Int,
+    val rewardCoins: Int,
+    val claimed: Boolean
+) {
+    val isCompleted: Boolean get() = current >= target
+}
+
+data class LevelUpEvent(
+    val petName: String,
+    val oldLevel: Int,
+    val newLevel: Int,
+    val coinsBonus: Int,
+    val evolvedTo: GrowthStage?,
+    val milestoneGiftText: String?,
+    val newTitle: String
+)
 
 data class GameSaveState(
     val pets: List<PetState> = emptyList(),
@@ -211,10 +245,50 @@ data class GameSaveState(
     val bestDodgeScore: Int = 0,
     val bestMemoryMoves: Int = 0,
     val numberGuessWins: Int = 0,
+    val expBoostCharges: Int = 0,
+    val careStreak: Int = 0,
+    val missionFeedCount: Int = 0,
+    val missionPetCount: Int = 0,
+    val missionGameCount: Int = 0,
+    val claimedMissionIds: Set<String> = emptySet(),
     val lastSavedAtMillis: Long = 0L
 ) {
     val activePet: PetState?
         get() = pets.firstOrNull { it.id == activePetId } ?: pets.firstOrNull()
+
+    val missions: List<MissionItem>
+        get() = listOf(
+            MissionItem(
+                id = "mission_feed",
+                title = "먹이 3번 주기",
+                emoji = "🍎",
+                current = missionFeedCount.coerceAtMost(3),
+                target = 3,
+                rewardExp = 40,
+                rewardCoins = 45,
+                claimed = "mission_feed" in claimedMissionIds
+            ),
+            MissionItem(
+                id = "mission_pet",
+                title = "쓰다듬기 5번 하기",
+                emoji = "❤️",
+                current = missionPetCount.coerceAtMost(5),
+                target = 5,
+                rewardExp = 35,
+                rewardCoins = 40,
+                claimed = "mission_pet" in claimedMissionIds
+            ),
+            MissionItem(
+                id = "mission_game",
+                title = "미니게임 2번 플레이",
+                emoji = "🎮",
+                current = missionGameCount.coerceAtMost(2),
+                target = 2,
+                rewardExp = 55,
+                rewardCoins = 65,
+                claimed = "mission_game" in claimedMissionIds
+            )
+        )
 }
 
 object GameCatalog {

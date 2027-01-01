@@ -50,11 +50,12 @@ fun ShopScreen(
     state: GameSaveState,
     statusBanner: String?,
     onBuyFood: (String) -> Unit,
+    onBuyExpBoost: () -> Unit,
     onBuyOrToggleAccessory: (String) -> Unit,
     onBuyOrSelectRoom: (String) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("🍎 먹이", "🎀 꾸미기", "🏠 방 배경")
+    val tabs = listOf("🍎 먹이·부스터", "🎀 꾸미기", "🏠 방 배경")
     val pet = state.activePet
 
     Column(
@@ -137,7 +138,7 @@ fun ShopScreen(
                 Tab(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
-                    text = { Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    text = { Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 )
             }
         }
@@ -152,6 +153,14 @@ fun ShopScreen(
         ) {
             when (selectedTab) {
                 0 -> {
+                    ShopRowCard(
+                        emoji = "⚡",
+                        title = "EXP 2배 부스터 물약 (5회)",
+                        subtitle = "다음 5번의 돌보기·미니게임·미션 경험치가 2배!\n현재 남은 횟수: ${state.expBoostCharges}회",
+                        buttonLabel = "🪙 80",
+                        buttonColor = SkyBlue,
+                        onClick = onBuyExpBoost
+                    )
                     GameCatalog.foods.filterNot { it.isUnlimited }.forEach { food ->
                         val ownedCount = state.foodInventory[food.id] ?: 0
                         ShopRowCard(

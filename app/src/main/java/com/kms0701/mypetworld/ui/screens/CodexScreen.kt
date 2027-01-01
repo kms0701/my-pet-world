@@ -72,7 +72,7 @@ fun CodexScreen(
         Text("📖 성장 도감 & 내 펫", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "아기 → 어린이 → 청소년 → 성체까지 모든 모습을 모아보세요!",
+            text = "아기 → 어린이 → 청소년 → 성체 → 전설(Lv.15)까지 모아보세요!",
             fontSize = 13.sp,
             color = WarmGray
         )

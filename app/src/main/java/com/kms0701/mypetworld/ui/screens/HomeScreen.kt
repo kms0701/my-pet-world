@@ -1,6 +1,5 @@
 package com.kms0701.mypetworld.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.kms0701.mypetworld.model.CareEffectType
 import com.kms0701.mypetworld.model.GameCatalog
 import com.kms0701.mypetworld.model.GameSaveState
-import com.kms0701.mypetworld.model.GrowthStage
+import com.kms0701.mypetworld.model.LevelUpEvent
 import com.kms0701.mypetworld.model.PetState
 import com.kms0701.mypetworld.ui.components.PetCharacterCanvas
 import com.kms0701.mypetworld.ui.components.RoomBackgroundCanvas
@@ -59,16 +59,20 @@ fun HomeScreen(
     state: GameSaveState,
     activeEffect: CareEffectType,
     statusBanner: String?,
-    evolvedStage: GrowthStage?,
+    levelUpEvent: LevelUpEvent?,
     onFeed: (String) -> Unit,
     onBathe: () -> Unit,
     onToggleSleep: () -> Unit,
     onPetAffection: () -> Unit,
+    onClaimMission: (String) -> Unit,
+    onResetMissions: () -> Unit,
     onToggleSound: () -> Unit,
-    onDismissEvolution: () -> Unit
+    onDismissLevelUp: () -> Unit
 ) {
     val pet = state.activePet ?: return
     var showFeedDialog by remember { mutableStateOf(false) }
+    var showMissionDialog by remember { mutableStateOf(false) }
+    val claimableCount = state.missions.count { it.isCompleted && !it.claimed }
 
     Column(
         modifier = Modifier
@@ -82,28 +86,38 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${pet.species.emoji} ${pet.name}",
-                        fontSize = 22.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = DeepCocoa
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Surface(
                         color = Color(0xFFFFE3E8),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
                             text = "Lv.${pet.level} ${pet.growthStage.displayName}",
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoralPink,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
                 }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = buildString {
+                        append(pet.title)
+                        if (pet.coinBonusPercent > 0) append(" · 코인 +${pet.coinBonusPercent}%")
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LavenderPurple
+                )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -116,7 +130,7 @@ fun HomeScreen(
                     LinearProgressIndicator(
                         progress = { (pet.exp.toFloat() / pet.expToNextLevel.toFloat()).coerceIn(0f, 1f) },
                         modifier = Modifier
-                            .width(105.dp)
+                            .width(96.dp)
                             .height(7.dp)
                             .clip(RoundedCornerShape(4.dp)),
                         color = SunnyGold,
@@ -132,10 +146,10 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = "🪙 ${state.coins}",
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFFB36A00),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
                 Spacer(Modifier.width(6.dp))
@@ -144,27 +158,80 @@ fun HomeScreen(
                     shape = CircleShape,
                     shadowElevation = 2.dp,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .clickable { onToggleSound() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = if (state.soundEnabled) "🔊" else "🔇",
-                            fontSize = 18.sp
+                            fontSize = 17.sp
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        // Active Buffs & Mission Quick Bar
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = if (claimableCount > 0) Color(0xFFFFE066) else Color.White,
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showMissionDialog = true }
+            ) {
+                Text(
+                    text = if (claimableCount > 0) "🎯 미션 보상 받기 ($claimableCount)" else "🎯 레벨업 미션",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DeepCocoa,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+            if (state.expBoostCharges > 0) {
+                Surface(
+                    color = Color(0xFFE0F2FE),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = "⚡ EXP 2배 (${state.expBoostCharges}회)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SkyBlue,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            if (state.careStreak >= 2) {
+                Surface(
+                    color = Color(0xFFFFE5EC),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = "🔥 ${state.careStreak}콤보",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoralPink,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
 
         // Pet Room Interactive Stage
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(290.dp),
+                .height(275.dp),
             shape = RoundedCornerShape(28.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
@@ -175,7 +242,6 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Mood chip top-left
                 Surface(
                     color = Color.White.copy(alpha = 0.90f),
                     shape = RoundedCornerShape(16.dp),
@@ -192,12 +258,11 @@ fun HomeScreen(
                     )
                 }
 
-                // Tappable pet character
                 Box(
                     modifier = Modifier
-                        .size(215.dp)
+                        .size(210.dp)
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp)
+                        .padding(bottom = 12.dp)
                         .clickable { onPetAffection() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -213,14 +278,13 @@ fun HomeScreen(
                     )
                 }
 
-                // Status toast pill
                 if (statusBanner != null) {
                     Surface(
                         color = DeepCocoa.copy(alpha = 0.88f),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 50.dp, start = 16.dp, end = 16.dp)
+                            .padding(top = 48.dp, start = 16.dp, end = 16.dp)
                     ) {
                         Text(
                             text = statusBanner,
@@ -235,7 +299,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         // Pet Status Gauges Card
         Card(
@@ -249,63 +313,29 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    StatBarItem(
-                        label = "🍎 배부름",
-                        value = pet.hunger,
-                        color = CoralPink,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatBarItem(
-                        label = "🛁 청결",
-                        value = pet.cleanliness,
-                        color = SkyBlue,
-                        modifier = Modifier.weight(1f)
-                    )
+                    StatBarItem("🍎 배부름", pet.hunger, CoralPink, Modifier.weight(1f))
+                    StatBarItem("🛁 청결", pet.cleanliness, SkyBlue, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    StatBarItem(
-                        label = "💤 체력",
-                        value = pet.energy,
-                        color = LavenderPurple,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatBarItem(
-                        label = "❤️ 행복",
-                        value = pet.happiness,
-                        color = MintGreen,
-                        modifier = Modifier.weight(1f)
-                    )
+                    StatBarItem("💤 체력", pet.energy, LavenderPurple, Modifier.weight(1f))
+                    StatBarItem("❤️ 행복", pet.happiness, MintGreen, Modifier.weight(1f))
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         // 4 Care Action Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CareActionButton(
-                emoji = "🍎",
-                label = "먹이 주기",
-                bgColor = Color(0xFFFFE5EC),
-                accentColor = CoralPink,
-                onClick = { showFeedDialog = true },
-                modifier = Modifier.weight(1f)
-            )
-            CareActionButton(
-                emoji = "🛁",
-                label = "목욕시키기",
-                bgColor = Color(0xFFE0F2FE),
-                accentColor = SkyBlue,
-                onClick = onBathe,
-                modifier = Modifier.weight(1f)
-            )
+            CareActionButton("🍎", "먹이 주기", Color(0xFFFFE5EC), CoralPink, { showFeedDialog = true }, Modifier.weight(1f))
+            CareActionButton("🛁", "목욕시키기", Color(0xFFE0F2FE), SkyBlue, onBathe, Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
         Row(
@@ -320,20 +350,13 @@ fun HomeScreen(
                 onClick = onToggleSleep,
                 modifier = Modifier.weight(1f)
             )
-            CareActionButton(
-                emoji = "❤️",
-                label = "쓰다듬기",
-                bgColor = Color(0xFFD8F3DC),
-                accentColor = MintGreen,
-                onClick = onPetAffection,
-                modifier = Modifier.weight(1f)
-            )
+            CareActionButton("❤️", "쓰다듬기", Color(0xFFD8F3DC), MintGreen, onPetAffection, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "💡 팁: 펫을 직접 터치해도 쓰다듬을 수 있어요!",
-            fontSize = 12.sp,
+            text = "💡 팁: 연속 돌보기 콤보 & 상점 ⚡EXP 2배 물약으로 빠르게 레벨업하세요!",
+            fontSize = 11.sp,
             color = WarmGray,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
@@ -351,11 +374,20 @@ fun HomeScreen(
         )
     }
 
-    if (evolvedStage != null) {
-        EvolutionCelebrationDialog(
+    if (showMissionDialog) {
+        MissionsDialog(
+            state = state,
+            onClaim = onClaimMission,
+            onReset = onResetMissions,
+            onDismiss = { showMissionDialog = false }
+        )
+    }
+
+    if (levelUpEvent != null) {
+        LevelUpCelebrationDialog(
             pet = pet,
-            stage = evolvedStage,
-            onDismiss = onDismissEvolution
+            event = levelUpEvent,
+            onDismiss = onDismissLevelUp
         )
     }
 }
@@ -399,7 +431,7 @@ private fun CareActionButton(
 ) {
     Card(
         modifier = modifier
-            .height(74.dp)
+            .height(72.dp)
             .clip(RoundedCornerShape(20.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(20.dp),
@@ -413,14 +445,9 @@ private fun CareActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Text(emoji, fontSize = 26.sp)
+            Text(emoji, fontSize = 25.sp)
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = label,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = accentColor
-            )
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = accentColor)
         }
     }
 }
@@ -476,24 +503,91 @@ private fun FeedPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("닫기")
-            }
+            TextButton(onClick = onDismiss) { Text("닫기") }
         }
     )
 }
 
 @Composable
-private fun EvolutionCelebrationDialog(
+private fun MissionsDialog(
+    state: GameSaveState,
+    onClaim: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val allClaimed = state.missions.all { it.claimed }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🎯 오늘의 레벨업 미션", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.missions.forEach { mission ->
+                    Surface(
+                        color = if (mission.claimed) Color(0xFFF3F0ED) else Color(0xFFFFF8F0),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(mission.emoji, fontSize = 26.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(mission.title, fontWeight = FontWeight.Bold, color = DeepCocoa, fontSize = 14.sp)
+                                Text(
+                                    text = "진행: ${mission.current}/${mission.target} · ⭐+${mission.rewardExp} 🪙+${mission.rewardCoins}",
+                                    fontSize = 11.sp,
+                                    color = WarmGray
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            when {
+                                mission.claimed -> Text("완료 ✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MintGreen)
+                                mission.isCompleted -> Button(
+                                    onClick = { onClaim(mission.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("받기", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                else -> Text("${mission.current}/${mission.target}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WarmGray)
+                            }
+                        }
+                    }
+                }
+                if (allClaimed) {
+                    OutlinedButton(
+                        onClick = onReset,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("🔄 새 미션 3개 다시 받기", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("닫기") }
+        }
+    )
+}
+
+@Composable
+private fun LevelUpCelebrationDialog(
     pet: PetState,
-    stage: GrowthStage,
+    event: LevelUpEvent,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "✨ ${pet.name}이(가) 성장했어요!",
+                text = if (event.evolvedTo != null) {
+                    "✨ ${event.petName} 진화 & 레벨업!"
+                } else {
+                    "🎉 ${event.petName} 레벨업!"
+                },
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -506,27 +600,81 @@ private fun EvolutionCelebrationDialog(
             ) {
                 PetCharacterCanvas(
                     species = pet.species,
-                    stage = stage,
+                    stage = event.evolvedTo ?: pet.growthStage,
                     activeEffect = CareEffectType.LEVEL_UP,
                     hatId = pet.equippedHatId,
                     faceId = pet.equippedFaceId,
                     neckId = pet.equippedNeckId,
-                    modifier = Modifier.size(160.dp)
+                    modifier = Modifier.size(150.dp)
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "${stage.badgeEmoji} ${stage.displayName} 단계 달성!",
-                    fontSize = 18.sp,
+                    text = "Lv.${event.oldLevel}  →  Lv.${event.newLevel}",
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = CoralPink
                 )
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stage.description,
+                    text = event.newTitle,
                     fontSize = 14.sp,
-                    color = WarmGray,
-                    textAlign = TextAlign.Center
+                    fontWeight = FontWeight.Bold,
+                    color = LavenderPurple
                 )
+                if (event.evolvedTo != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = Color(0xFFFFF3CC),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "${event.evolvedTo.badgeEmoji} ${event.evolvedTo.displayName} 단계로 진화했어요!",
+                                fontWeight = FontWeight.ExtraBold,
+                                color = DeepCocoa,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = event.evolvedTo.description,
+                                fontSize = 12.sp,
+                                color = WarmGray,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = Color(0xFFF3F8F4),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "🪙 보너스 +${event.coinsBonus} 코인 · 💚 모든 상태 +15% 회복",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MintGreen,
+                            textAlign = TextAlign.Center
+                        )
+                        if (event.milestoneGiftText != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "🎁 마일스톤 선물: ${event.milestoneGiftText}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CoralPink,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -535,7 +683,7 @@ private fun EvolutionCelebrationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("최고야! 🎉", fontWeight = FontWeight.Bold)
+                Text("멋져요! 🎉", fontWeight = FontWeight.Bold)
             }
         }
     )

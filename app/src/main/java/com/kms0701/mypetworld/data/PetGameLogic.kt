@@ -4,6 +4,7 @@ import com.kms0701.mypetworld.model.AccessorySlot
 import com.kms0701.mypetworld.model.GameCatalog
 import com.kms0701.mypetworld.model.GameSaveState
 import com.kms0701.mypetworld.model.GrowthStage
+import com.kms0701.mypetworld.model.LevelUpEvent
 import com.kms0701.mypetworld.model.PetSpecies
 import com.kms0701.mypetworld.model.PetState
 
@@ -11,11 +12,16 @@ data class ActionResult(
     val state: GameSaveState,
     val leveledUp: Boolean = false,
     val evolvedTo: GrowthStage? = null,
+    val levelUpEvent: LevelUpEvent? = null,
     val coinsEarned: Int = 0,
     val message: String = ""
 )
 
 object PetGameLogic {
+
+    const val MAX_LEVEL = 50
+    const val EXP_BOOST_PRICE = 80
+    const val EXP_BOOST_PACK_CHARGES = 5
 
     fun clampStat(value: Int): Int = value.coerceIn(0, 100)
 
@@ -63,15 +69,137 @@ object PetGameLogic {
         val oldStage = pet.growthStage
         var leveledUp = false
 
-        while (exp >= (40 + (level - 1) * 25) && level < 30) {
+        while (exp >= (40 + (level - 1) * 25) && level < MAX_LEVEL) {
             exp -= (40 + (level - 1) * 25)
             level += 1
             leveledUp = true
         }
-        val updated = pet.copy(level = level, exp = exp)
-        val newStage = updated.growthStage
+        val boostedPet = if (leveledUp) {
+            // Level-up vitality boost restores +15 to all stats
+            pet.copy(
+                level = level,
+                exp = exp,
+                hunger = clampStat(pet.hunger + 15),
+                cleanliness = clampStat(pet.cleanliness + 15),
+                energy = clampStat(pet.energy + 15),
+                happiness = clampStat(pet.happiness + 15)
+            )
+        } else {
+            pet.copy(level = level, exp = exp)
+        }
+        val newStage = boostedPet.growthStage
         val evolvedTo = if (newStage != oldStage) newStage else null
-        return Triple(updated, leveledUp, evolvedTo)
+        return Triple(boostedPet, leveledUp, evolvedTo)
+    }
+
+    private fun applyProgressWithBoostAndMilestones(
+        state: GameSaveState,
+        basePet: PetState,
+        baseExpGain: Int,
+        baseCoinsEarned: Int,
+        baseMessage: String,
+        incrementStreak: Boolean = false
+    ): ActionResult {
+        val oldLevel = basePet.level
+        val nextStreak = if (incrementStreak) (state.careStreak + 1).coerceAtMost(5) else state.careStreak
+        val streakBonusExp = if (incrementStreak && nextStreak >= 2) nextStreak * 2 else 0
+
+        val hasBoost = state.expBoostCharges > 0
+        val effectiveExp = (baseExpGain + streakBonusExp) * if (hasBoost) 2 else 1
+        val remainingBoost = if (hasBoost) (state.expBoostCharges - 1).coerceAtLeast(0) else 0
+
+        val (grownPet, leveledUp, evolvedTo) = applyExp(basePet, effectiveExp)
+
+        // Level passive coin bonus
+        val coinMultiplier = 1.0 + (basePet.coinBonusPercent / 100.0)
+        val scaledBaseCoins = (baseCoinsEarned * coinMultiplier).toInt().coerceAtLeast(baseCoinsEarned)
+
+        var totalCoins = scaledBaseCoins
+        var updatedInv = state.foodInventory
+        var milestoneGiftText: String? = null
+        var levelUpEvent: LevelUpEvent? = null
+
+        if (leveledUp) {
+            val levelCoins = 30 + grownPet.level * 5
+            totalCoins += levelCoins
+
+            val giftNotes = mutableListOf<String>()
+            for (lvl in (oldLevel + 1)..grownPet.level) {
+                when (lvl) {
+                    2 -> {
+                        updatedInv = addFood(updatedInv, "apple_snack", 2)
+                        giftNotes += "🍎 아삭아삭 사과 2개"
+                    }
+                    3 -> {
+                        updatedInv = addFood(updatedInv, "carrot_muffin", 2)
+                        giftNotes += "🧁 꿀 당근 머핀 2개"
+                    }
+                    5 -> {
+                        updatedInv = addFood(updatedInv, "strawberry_cake", 2)
+                        giftNotes += "🍰 딸기 케이크 2개"
+                    }
+                    6 -> {
+                        updatedInv = addFood(updatedInv, "rainbow_macaron", 1)
+                        giftNotes += "🌈 무지개 마카롱 1개"
+                    }
+                    8 -> {
+                        totalCoins += 120
+                        giftNotes += "🪙 보너스 120 코인"
+                    }
+                    9 -> {
+                        updatedInv = addFood(updatedInv, "rainbow_macaron", 2)
+                        giftNotes += "🌈 무지개 마카롱 2개"
+                    }
+                    12 -> {
+                        totalCoins += 200
+                        giftNotes += "🪙 보너스 200 코인"
+                    }
+                    15 -> {
+                        updatedInv = addFood(updatedInv, "rainbow_macaron", 3)
+                        totalCoins += 300
+                        giftNotes += "🌈 무지개 마카롱 3개 + 🪙 300 코인"
+                    }
+                }
+            }
+            if (giftNotes.isNotEmpty()) {
+                milestoneGiftText = giftNotes.joinToString(" · ")
+            }
+
+            levelUpEvent = LevelUpEvent(
+                petName = grownPet.name,
+                oldLevel = oldLevel,
+                newLevel = grownPet.level,
+                coinsBonus = levelCoins,
+                evolvedTo = evolvedTo,
+                milestoneGiftText = milestoneGiftText,
+                newTitle = grownPet.title
+            )
+        }
+
+        val nextState = updatePet(state, grownPet).copy(
+            coins = state.coins + totalCoins,
+            foodInventory = updatedInv,
+            unlockedCodex = state.unlockedCodex + grownPet.codexKey,
+            expBoostCharges = remainingBoost,
+            careStreak = nextStreak
+        )
+
+        val boostTag = if (hasBoost) " ⚡2배!" else ""
+        val streakTag = if (incrementStreak && nextStreak >= 2) " 🔥${nextStreak}콤보!" else ""
+        val finalMsg = "$baseMessage (+${effectiveExp} EXP$boostTag$streakTag)"
+
+        return ActionResult(
+            state = nextState,
+            leveledUp = leveledUp,
+            evolvedTo = evolvedTo,
+            levelUpEvent = levelUpEvent,
+            coinsEarned = totalCoins,
+            message = finalMsg
+        )
+    }
+
+    private fun addFood(inv: Map<String, Int>, foodId: String, amount: Int): Map<String, Int> {
+        return inv + (foodId to ((inv[foodId] ?: 0) + amount))
     }
 
     fun feedPet(state: GameSaveState, foodId: String): ActionResult {
@@ -96,20 +224,17 @@ object PetGameLogic {
             cleanliness = clampStat(pet.cleanliness - 4),
             isSleeping = false
         )
-        val (grownPet, leveledUp, evolvedTo) = applyExp(fedPet, food.expGain)
-        val coinBonus = if (leveledUp) 30 else 5
-
-        val nextState = updatePet(state, grownPet).copy(
-            coins = state.coins + coinBonus,
+        val preState = state.copy(
             foodInventory = updatedInv,
-            unlockedCodex = state.unlockedCodex + grownPet.codexKey
+            missionFeedCount = state.missionFeedCount + 1
         )
-        return ActionResult(
-            state = nextState,
-            leveledUp = leveledUp,
-            evolvedTo = evolvedTo,
-            coinsEarned = coinBonus,
-            message = "${food.emoji} ${food.name} 냠냠! (+${food.expGain} EXP)"
+        return applyProgressWithBoostAndMilestones(
+            state = preState,
+            basePet = fedPet,
+            baseExpGain = food.expGain,
+            baseCoinsEarned = 5,
+            baseMessage = "${food.emoji} ${food.name} 냠냠!",
+            incrementStreak = true
         )
     }
 
@@ -121,18 +246,13 @@ object PetGameLogic {
             energy = clampStat(pet.energy - 5),
             isSleeping = false
         )
-        val (grownPet, leveledUp, evolvedTo) = applyExp(bathed, 16)
-        val coinBonus = if (leveledUp) 30 else 6
-        val nextState = updatePet(state, grownPet).copy(
-            coins = state.coins + coinBonus,
-            unlockedCodex = state.unlockedCodex + grownPet.codexKey
-        )
-        return ActionResult(
-            state = nextState,
-            leveledUp = leveledUp,
-            evolvedTo = evolvedTo,
-            coinsEarned = coinBonus,
-            message = "🛁 보글보글 목욕 완료! 반짝반짝 깨끗해졌어요!"
+        return applyProgressWithBoostAndMilestones(
+            state = state,
+            basePet = bathed,
+            baseExpGain = 16,
+            baseCoinsEarned = 6,
+            baseMessage = "🛁 보글보글 목욕 완료!",
+            incrementStreak = true
         )
     }
 
@@ -144,18 +264,13 @@ object PetGameLogic {
                 energy = clampStat(pet.energy + 35),
                 happiness = clampStat(pet.happiness + 6)
             )
-            val (grownPet, leveledUp, evolvedTo) = applyExp(sleeping, 12)
-            val coinBonus = if (leveledUp) 30 else 4
-            val nextState = updatePet(state, grownPet).copy(
-                coins = state.coins + coinBonus,
-                unlockedCodex = state.unlockedCodex + grownPet.codexKey
-            )
-            ActionResult(
-                state = nextState,
-                leveledUp = leveledUp,
-                evolvedTo = evolvedTo,
-                coinsEarned = coinBonus,
-                message = "💤 포근하게 잠들었어요. 체력이 쑥쑥 회복돼요!"
+            applyProgressWithBoostAndMilestones(
+                state = state,
+                basePet = sleeping,
+                baseExpGain = 12,
+                baseCoinsEarned = 4,
+                baseMessage = "💤 포근하게 잠들었어요!",
+                incrementStreak = false
             )
         } else {
             val awake = pet.copy(
@@ -175,18 +290,14 @@ object PetGameLogic {
             happiness = clampStat(pet.happiness + 14),
             isSleeping = false
         )
-        val (grownPet, leveledUp, evolvedTo) = applyExp(happyPet, 10)
-        val coinBonus = if (leveledUp) 30 else 3
-        val nextState = updatePet(state, grownPet).copy(
-            coins = state.coins + coinBonus,
-            unlockedCodex = state.unlockedCodex + grownPet.codexKey
-        )
-        return ActionResult(
-            state = nextState,
-            leveledUp = leveledUp,
-            evolvedTo = evolvedTo,
-            coinsEarned = coinBonus,
-            message = "❤️ ${pet.name}이(가) 꼬리를 흔들며 좋아해요!"
+        val preState = state.copy(missionPetCount = state.missionPetCount + 1)
+        return applyProgressWithBoostAndMilestones(
+            state = preState,
+            basePet = happyPet,
+            baseExpGain = 10,
+            baseCoinsEarned = 3,
+            baseMessage = "❤️ ${pet.name}이(가) 꼬리를 흔들며 좋아해요!",
+            incrementStreak = true
         )
     }
 
@@ -205,7 +316,7 @@ object PetGameLogic {
                 happiness = clampStat(pet.happiness - 1)
             )
         }
-        return updatePet(state, updated)
+        return updatePet(state, updated).copy(careStreak = 0)
     }
 
     fun awardMiniGameReward(
@@ -218,18 +329,18 @@ object PetGameLogic {
         numberGuessWon: Boolean = false
     ): ActionResult {
         val pet = state.activePet
-        var nextState = state.copy(
-            coins = state.coins + coinsEarned.coerceAtLeast(0),
+        val baseNext = state.copy(
             bestFruitScore = if (fruitScore != null) maxOf(state.bestFruitScore, fruitScore) else state.bestFruitScore,
             bestDodgeScore = if (dodgeScore != null) maxOf(state.bestDodgeScore, dodgeScore) else state.bestDodgeScore,
             bestMemoryMoves = if (memoryMoves != null && memoryMoves > 0) {
                 if (state.bestMemoryMoves == 0) memoryMoves else minOf(state.bestMemoryMoves, memoryMoves)
             } else state.bestMemoryMoves,
-            numberGuessWins = if (numberGuessWon) state.numberGuessWins + 1 else state.numberGuessWins
+            numberGuessWins = if (numberGuessWon) state.numberGuessWins + 1 else state.numberGuessWins,
+            missionGameCount = state.missionGameCount + 1
         )
 
         if (pet == null) {
-            return ActionResult(nextState, coinsEarned = coinsEarned)
+            return ActionResult(baseNext.copy(coins = baseNext.coins + coinsEarned.coerceAtLeast(0)), coinsEarned = coinsEarned)
         }
 
         val playedPet = pet.copy(
@@ -238,18 +349,55 @@ object PetGameLogic {
             hunger = clampStat(pet.hunger - 5),
             isSleeping = false
         )
-        val (grownPet, leveledUp, evolvedTo) = applyExp(playedPet, expEarned)
-        val totalCoins = coinsEarned + if (leveledUp) 30 else 0
-        nextState = updatePet(nextState, grownPet).copy(
-            coins = nextState.coins + if (leveledUp) 30 else 0,
-            unlockedCodex = nextState.unlockedCodex + grownPet.codexKey
+        return applyProgressWithBoostAndMilestones(
+            state = baseNext,
+            basePet = playedPet,
+            baseExpGain = expEarned,
+            baseCoinsEarned = coinsEarned.coerceAtLeast(0),
+            baseMessage = "🎉 미니게임 보상 획득!",
+            incrementStreak = false
         )
+    }
+
+    fun claimMission(state: GameSaveState, missionId: String): ActionResult {
+        val pet = state.activePet ?: return ActionResult(state)
+        val mission = state.missions.firstOrNull { it.id == missionId } ?: return ActionResult(state)
+        if (!mission.isCompleted || mission.claimed) {
+            return ActionResult(state, message = "아직 완료되지 않았거나 이미 받은 미션이에요.")
+        }
+        val preState = state.copy(claimedMissionIds = state.claimedMissionIds + missionId)
+        return applyProgressWithBoostAndMilestones(
+            state = preState,
+            basePet = pet,
+            baseExpGain = mission.rewardExp,
+            baseCoinsEarned = mission.rewardCoins,
+            baseMessage = "🎯 미션 완료! ${mission.title}",
+            incrementStreak = false
+        )
+    }
+
+    fun resetMissions(state: GameSaveState): ActionResult {
         return ActionResult(
-            state = nextState,
-            leveledUp = leveledUp,
-            evolvedTo = evolvedTo,
-            coinsEarned = totalCoins,
-            message = "🎉 보상 획득! 코인 +$totalCoins, EXP +$expEarned"
+            state = state.copy(
+                missionFeedCount = 0,
+                missionPetCount = 0,
+                missionGameCount = 0,
+                claimedMissionIds = emptySet()
+            ),
+            message = "🔄 새로운 미션 3개가 도착했어요!"
+        )
+    }
+
+    fun buyExpBoost(state: GameSaveState): ActionResult {
+        if (state.coins < EXP_BOOST_PRICE) {
+            return ActionResult(state, message = "코인이 부족해요! (${EXP_BOOST_PRICE} 코인 필요)")
+        }
+        return ActionResult(
+            state = state.copy(
+                coins = state.coins - EXP_BOOST_PRICE,
+                expBoostCharges = state.expBoostCharges + EXP_BOOST_PACK_CHARGES
+            ),
+            message = "⚡ EXP 2배 부스터 ${EXP_BOOST_PACK_CHARGES}회 충전 완료!"
         )
     }
 

@@ -66,6 +66,7 @@ fun PetCharacterCanvas(
             GrowthStage.CHILD -> 0.88f
             GrowthStage.TEEN -> 0.96f
             GrowthStage.ADULT -> 1.05f
+            GrowthStage.LEGEND -> 1.10f
         }
 
         val unit = minOf(w, h) * 0.34f * stageScale
@@ -119,12 +120,47 @@ fun PetCharacterCanvas(
             size = Size(unit * 1.64f, unit * 0.28f)
         )
 
-        // Adult aura glow
+        // Adult & Legend aura glow + Legend angel wings
         if (!silhouetteMode && stage == GrowthStage.ADULT) {
             drawCircle(
                 color = Color(0x33FFD166),
                 radius = unit * 1.48f,
                 center = Offset(cx, bodyCenterY - unit * 0.35f)
+            )
+        } else if (!silhouetteMode && stage == GrowthStage.LEGEND) {
+            drawCircle(
+                color = Color(0x2EFF8FAB),
+                radius = unit * 1.68f,
+                center = Offset(cx, bodyCenterY - unit * 0.35f)
+            )
+            drawCircle(
+                color = Color(0x38FFD166),
+                radius = unit * 1.38f,
+                center = Offset(cx, bodyCenterY - unit * 0.35f)
+            )
+            // Glowing pastel wings behind body
+            val wingLift = (bounce - 0.5f) * unit * 0.16f
+            drawOval(
+                color = Color(0xEEFFFDF9),
+                topLeft = Offset(cx - unit * 1.36f, bodyCenterY - unit * 0.58f + wingLift),
+                size = Size(unit * 0.78f, unit * 0.52f)
+            )
+            drawOval(
+                color = Color(0xFFFFD166),
+                topLeft = Offset(cx - unit * 1.36f, bodyCenterY - unit * 0.58f + wingLift),
+                size = Size(unit * 0.78f, unit * 0.52f),
+                style = Stroke(width = 4f)
+            )
+            drawOval(
+                color = Color(0xEEFFFDF9),
+                topLeft = Offset(cx + unit * 0.58f, bodyCenterY - unit * 0.58f + wingLift),
+                size = Size(unit * 0.78f, unit * 0.52f)
+            )
+            drawOval(
+                color = Color(0xFFFFD166),
+                topLeft = Offset(cx + unit * 0.58f, bodyCenterY - unit * 0.58f + wingLift),
+                size = Size(unit * 0.78f, unit * 0.52f),
+                style = Stroke(width = 4f)
             )
         }
 
@@ -479,6 +515,13 @@ fun PetCharacterCanvas(
                     drawStar(Offset(cx - unit * 1.05f, headCenterY - unit * 0.30f), unit * 0.16f, Color(0xFFFFB703))
                     drawStar(Offset(cx + unit * 1.05f, headCenterY - unit * 0.25f), unit * 0.16f, Color(0xFFFFB703))
                     drawStar(Offset(cx, headCenterY - headRadius - unit * 0.42f), unit * 0.14f, Color(0xFFFF758F))
+                }
+                GrowthStage.LEGEND -> {
+                    drawStar(Offset(cx - unit * 1.12f, headCenterY - unit * 0.36f), unit * 0.18f, Color(0xFFFFB703))
+                    drawStar(Offset(cx + unit * 1.12f, headCenterY - unit * 0.32f), unit * 0.18f, Color(0xFF72EFDD))
+                    drawStar(Offset(cx - unit * 0.65f, headCenterY - headRadius - unit * 0.38f), unit * 0.15f, Color(0xFFFF758F))
+                    drawStar(Offset(cx + unit * 0.65f, headCenterY - headRadius - unit * 0.38f), unit * 0.15f, Color(0xFF9B5DE5))
+                    drawStar(Offset(cx, headCenterY - headRadius - unit * 0.56f), unit * 0.19f, Color(0xFFFFD166))
                 }
             }
 

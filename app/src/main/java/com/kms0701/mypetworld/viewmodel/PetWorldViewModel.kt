@@ -10,7 +10,7 @@ import com.kms0701.mypetworld.data.PetGameLogic
 import com.kms0701.mypetworld.data.PetStorageRepository
 import com.kms0701.mypetworld.model.CareEffectType
 import com.kms0701.mypetworld.model.GameSaveState
-import com.kms0701.mypetworld.model.GrowthStage
+import com.kms0701.mypetworld.model.LevelUpEvent
 import com.kms0701.mypetworld.model.PetSpecies
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,8 +36,8 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    private val _evolvedStage = MutableStateFlow<GrowthStage?>(null)
-    val evolvedStage: StateFlow<GrowthStage?> = _evolvedStage.asStateFlow()
+    private val _levelUpEvent = MutableStateFlow<LevelUpEvent?>(null)
+    val levelUpEvent: StateFlow<LevelUpEvent?> = _levelUpEvent.asStateFlow()
 
     private var effectClearJob: Job? = null
     private var bannerClearJob: Job? = null
@@ -119,6 +119,26 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         handleActionResult(result, CareEffectType.PETTING, SoundEffect.PET_HEART)
     }
 
+    fun claimMission(missionId: String) {
+        val result = PetGameLogic.claimMission(_state.value, missionId)
+        handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+    }
+
+    fun resetMissions() {
+        val result = PetGameLogic.resetMissions(_state.value)
+        commitState(result.state)
+        playSound(SoundEffect.TAP)
+        showBanner(result.message)
+    }
+
+    fun buyExpBoost() {
+        val result = PetGameLogic.buyExpBoost(_state.value)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.COIN else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
+    }
+
     fun awardMiniGameReward(
         coinsEarned: Int,
         expEarned: Int,
@@ -163,8 +183,8 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         if (result.message.isNotBlank()) showBanner(result.message)
     }
 
-    fun dismissEvolutionBanner() {
-        _evolvedStage.value = null
+    fun dismissLevelUpEvent() {
+        _levelUpEvent.value = null
     }
 
     private fun handleActionResult(
@@ -176,10 +196,10 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         if (result.leveledUp) {
             playSound(SoundEffect.LEVEL_UP)
             triggerEffect(CareEffectType.LEVEL_UP)
-            if (result.evolvedTo != null) {
-                _evolvedStage.value = result.evolvedTo
+            if (result.levelUpEvent != null) {
+                _levelUpEvent.value = result.levelUpEvent
             }
-            showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성! (+30 코인)")
+            showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성!")
         } else {
             playSound(sound)
             if (effect != CareEffectType.NONE) {

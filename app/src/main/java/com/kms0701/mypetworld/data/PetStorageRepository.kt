@@ -42,6 +42,12 @@ class PetStorageRepository(private val context: Context) {
             root.put("bestDodgeScore", state.bestDodgeScore)
             root.put("bestMemoryMoves", state.bestMemoryMoves)
             root.put("numberGuessWins", state.numberGuessWins)
+            root.put("expBoostCharges", state.expBoostCharges)
+            root.put("careStreak", state.careStreak)
+            root.put("missionFeedCount", state.missionFeedCount)
+            root.put("missionPetCount", state.missionPetCount)
+            root.put("missionGameCount", state.missionGameCount)
+            root.put("claimedMissionIds", JSONArray(state.claimedMissionIds.toList()))
             root.put("lastSavedAtMillis", state.lastSavedAtMillis)
 
             val petsArr = JSONArray()
@@ -125,6 +131,12 @@ class PetStorageRepository(private val context: Context) {
                 bestDodgeScore = root.optInt("bestDodgeScore", 0),
                 bestMemoryMoves = root.optInt("bestMemoryMoves", 0),
                 numberGuessWins = root.optInt("numberGuessWins", 0),
+                expBoostCharges = root.optInt("expBoostCharges", 0),
+                careStreak = root.optInt("careStreak", 0),
+                missionFeedCount = root.optInt("missionFeedCount", 0),
+                missionPetCount = root.optInt("missionPetCount", 0),
+                missionGameCount = root.optInt("missionGameCount", 0),
+                claimedMissionIds = root.optStringSet("claimedMissionIds"),
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)
             )
         }

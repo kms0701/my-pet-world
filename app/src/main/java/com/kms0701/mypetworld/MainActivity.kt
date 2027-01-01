@@ -53,7 +53,7 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
     val isLoaded by viewModel.isLoaded.collectAsState()
     val activeEffect by viewModel.activeEffect.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
-    val evolvedStage by viewModel.evolvedStage.collectAsState()
+    val levelUpEvent by viewModel.levelUpEvent.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var forceHatchScreen by remember { mutableStateOf(false) }
@@ -127,13 +127,15 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                     state = state,
                     activeEffect = activeEffect,
                     statusBanner = statusBanner,
-                    evolvedStage = evolvedStage,
+                    levelUpEvent = levelUpEvent,
                     onFeed = viewModel::feedPet,
                     onBathe = viewModel::bathePet,
                     onToggleSleep = viewModel::toggleSleep,
                     onPetAffection = viewModel::petAffection,
+                    onClaimMission = viewModel::claimMission,
+                    onResetMissions = viewModel::resetMissions,
                     onToggleSound = viewModel::toggleSound,
-                    onDismissEvolution = viewModel::dismissEvolutionBanner
+                    onDismissLevelUp = viewModel::dismissLevelUpEvent
                 )
 
                 1 -> MiniGamesHubScreen(
@@ -155,6 +157,7 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                     state = state,
                     statusBanner = statusBanner,
                     onBuyFood = viewModel::buyFood,
+                    onBuyExpBoost = viewModel::buyExpBoost,
                     onBuyOrToggleAccessory = viewModel::buyOrToggleAccessory,
                     onBuyOrSelectRoom = viewModel::buyOrSelectRoom
                 )

@@ -20,9 +20,11 @@ Kotlin + Jetpack Compose로 제작된 **세로 화면 전용 100% 오프라인 �
    - 미니게임과 돌보기로 코인 획득
    - 간식 4종, 모자·얼굴·목 액세서리 11종 구매 및 실시간 착용
    - 6종 방 배경 테마(햇살 방, 구름 방, 숲속 오두막, 벚꽃 정원, 해변, 우주 방)
-5. **📖 성장 시스템 & 도감**
-   - 아기(Lv.1) → 어린이(Lv.3) → 청소년(Lv.6) → 성체(Lv.9) 외형 진화
-   - 10종 × 4단계(총 40종) 성장 도감 및 다중 펫 관리
+5. **📖 성장 시스템 & 도감 (최대 Lv.50)**
+   - **아기(Lv.1) → 어린이(Lv.3) → 청소년(Lv.6) → 성체(Lv.9) → 전설(Lv.15, 무지개 후광·날개)** 5단계 외형 진화
+   - 10종 × 5단계(총 50종) 성장 도감 및 다중 펫 관리
+   - 레벨업 축하 팝업, 레벨별 코인 보너스 + 모든 상태 +15% 활력 회복, 마일스톤 선물 상자, 펫 칭호 & 레벨 패시브 코인 보너스
+   - 🎯 **오늘의 레벨업 미션 3종**, 🔥 **연속 돌보기 콤보**, 상점 ⚡ **EXP 2배 부스터 물약**
 6. **🔊 자동 저장 & 오프라인 효과음**
    - `DataStore Preferences` 자동 저장
    - `AudioTrack` 기반 오프라인 신디사이저 효과음 (음소거 토글 지원)
@@ -33,4 +35,4 @@ Kotlin + Jetpack Compose로 제작된 **세로 화면 전용 100% 오프라인 �
 gradle testDebugUnitTest assembleRelease
 ```
 
-생성된 APK 경로: `app/build/outputs/apk/release/MyPetWorld-v1.1.0-release.apk`
+생성된 APK 경로: `app/build/outputs/apk/release/MyPetWorld-v1.2.0-release.apk`

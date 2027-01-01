@@ -88,4 +88,47 @@ class PetGameLogicTest {
         assertEquals(10, state.pets.size)
         assertEquals(10, state.unlockedCodex.size)
     }
+
+    @Test
+    fun expBoost_doublesExpAndConsumesCharge() {
+        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 200), PetSpecies.FOX, "여울")
+        state = PetGameLogic.buyExpBoost(state).state
+        assertEquals(120, state.coins)
+        assertEquals(PetGameLogic.EXP_BOOST_PACK_CHARGES, state.expBoostCharges)
+
+        // Feed basic kibble (base 10 EXP -> boosted 20 EXP)
+        val feedRes = PetGameLogic.feedPet(state, "basic_kibble")
+        assertEquals(20, feedRes.state.activePet!!.exp)
+        assertEquals(PetGameLogic.EXP_BOOST_PACK_CHARGES - 1, feedRes.state.expBoostCharges)
+    }
+
+    @Test
+    fun missions_progressClaimAndResetWorkCorrectly() {
+        var state = PetGameLogic.hatchNewPet(GameSaveState(), PetSpecies.CORGI, "식빵이")
+        repeat(3) {
+            state = PetGameLogic.feedPet(state, "basic_kibble").state
+        }
+        val feedMission = state.missions.first { it.id == "mission_feed" }
+        assertTrue(feedMission.isCompleted)
+        assertFalse(feedMission.claimed)
+
+        val claimRes = PetGameLogic.claimMission(state, "mission_feed")
+        assertTrue("mission_feed" in claimRes.state.claimedMissionIds)
+
+        val resetState = PetGameLogic.resetMissions(claimRes.state).state
+        assertEquals(0, resetState.missionFeedCount)
+        assertTrue(resetState.claimedMissionIds.isEmpty())
+    }
+
+    @Test
+    fun legendStage_unlocksAtLevel15WithMilestoneGifts() {
+        val state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.PENGUIN, "핑구")
+        val res = PetGameLogic.awardMiniGameReward(state, coinsEarned = 10, expEarned = 3500)
+        val pet = res.state.activePet!!
+        assertTrue(pet.level >= 15)
+        assertEquals(GrowthStage.LEGEND, pet.growthStage)
+        assertTrue("PENGUIN_LEGEND" in res.state.unlockedCodex)
+        assertNotNull(res.levelUpEvent)
+        assertNotNull(res.levelUpEvent!!.milestoneGiftText)
+    }
 }
