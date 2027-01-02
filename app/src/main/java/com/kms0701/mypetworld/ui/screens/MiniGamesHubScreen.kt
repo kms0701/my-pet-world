@@ -254,6 +254,9 @@ private fun RecordsAndAchievementsDialog(
     onClaimAchievement: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val unlockedCount = state.achievements.count { it.unlocked }
+    val completionPct = (unlockedCount * 100) / state.achievements.size.coerceAtLeast(1)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("📊 개인 기록 & 🎖️ 업적", fontWeight = FontWeight.ExtraBold) },
@@ -268,14 +271,14 @@ private fun RecordsAndAchievementsDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("📈 누적 플레이 기록", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = DeepCocoa)
+                        Text("📈 누적 플레이 기록 (업적 달성률 $completionPct%)", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = DeepCocoa)
                         Text("• 총 미니게임 플레이: ${state.totalMiniGamesPlayed}회", fontSize = 12.sp, color = WarmGray)
                         Text("• 누적 획득 보상: 🪙 ${state.totalMiniGameCoinsEarned} · ⭐ ${state.totalMiniGameExpEarned} EXP", fontSize = 12.sp, color = WarmGray)
                         Text("• 최고 기록: 카드 ${state.memoryClears}회 · 숫자 R${state.bestNumberRound} · 과일 ${state.bestFruitScore}점 · 장애물 ${state.bestDodgeScore}점", fontSize = 11.sp, color = WarmGray)
                     }
                 }
 
-                Text("🎖️ 업적 목록", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = DeepCocoa)
+                Text("🎖️ 업적 목록 ($unlockedCount/${state.achievements.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = DeepCocoa)
 
                 state.achievements.forEach { ach ->
                     Surface(
@@ -283,32 +286,41 @@ private fun RecordsAndAchievementsDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(ach.emoji, fontSize = 24.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(ach.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DeepCocoa)
-                                Text(
-                                    text = "${ach.description} (${ach.current}/${ach.target})",
-                                    fontSize = 11.sp,
-                                    color = WarmGray
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            when {
-                                ach.claimed -> Text("완료 ✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MintGreen)
-                                ach.unlocked -> Button(
-                                    onClick = { onClaimAchievement(ach.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("🪙+${ach.rewardCoins}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(ach.emoji, fontSize = 24.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ach.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DeepCocoa)
+                                    Text(
+                                        text = "${ach.description} (${ach.current}/${ach.target})",
+                                        fontSize = 11.sp,
+                                        color = WarmGray
+                                    )
                                 }
-                                else -> Text("🪙${ach.rewardCoins}", fontSize = 11.sp, color = WarmGray)
+                                Spacer(Modifier.width(6.dp))
+                                when {
+                                    ach.claimed -> Text("완료 ✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MintGreen)
+                                    ach.unlocked -> Button(
+                                        onClick = { onClaimAchievement(ach.id) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("🪙+${ach.rewardCoins}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    else -> Text("🪙${ach.rewardCoins}", fontSize = 11.sp, color = WarmGray)
+                                }
                             }
+                            Spacer(Modifier.height(6.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { (ach.current.toFloat() / ach.target.toFloat()).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = if (ach.unlocked) MintGreen else CoralPink,
+                                trackColor = Color(0xFFFFE5EC)
+                            )
                         }
                     }
                 }

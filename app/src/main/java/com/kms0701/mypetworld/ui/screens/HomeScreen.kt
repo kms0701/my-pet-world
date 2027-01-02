@@ -368,12 +368,12 @@ fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("🧠 지능 ${pet.intelligence}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CoralPink)
-                    Text("🎯 집중 ${pet.focus}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SkyBlue)
-                    Text("⚡ 민첩 ${pet.agility}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MintGreen)
-                    Text("💪 지구력 ${pet.stamina}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LavenderPurple)
+                    MiniStatBar("🧠지능", pet.intelligence, CoralPink, Modifier.weight(1f))
+                    MiniStatBar("🎯집중", pet.focus, SkyBlue, Modifier.weight(1f))
+                    MiniStatBar("⚡민첩", pet.agility, MintGreen, Modifier.weight(1f))
+                    MiniStatBar("💪지구력", pet.stamina, LavenderPurple, Modifier.weight(1f))
                 }
             }
         }
@@ -466,6 +466,39 @@ private fun StatBarItem(
                 .height(9.dp)
                 .clip(RoundedCornerShape(5.dp)),
             color = color,
+            trackColor = color.copy(alpha = 0.18f)
+        )
+    }
+}
+
+@Composable
+private fun MiniStatBar(
+    label: String,
+    value: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DeepCocoa)
+            Text(
+                text = if (value >= 100) "MAX" else "$value",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (value >= 100) SunnyGold else color
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        LinearProgressIndicator(
+            progress = { (value / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp)),
+            color = if (value >= 100) SunnyGold else color,
             trackColor = color.copy(alpha = 0.18f)
         )
     }

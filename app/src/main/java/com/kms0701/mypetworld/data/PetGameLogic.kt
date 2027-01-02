@@ -531,18 +531,52 @@ object PetGameLogic {
             return ActionResult(baseNext.copy(coins = baseNext.coins + cappedCoins), coinsEarned = cappedCoins)
         }
 
-        val statGain = 4
+        fun statGrowthGain(current: Int): Int = when {
+            current >= 100 -> 0
+            current < 30 -> 5   // Fast early growth
+            current < 70 -> 3   // Steady mid-game growth
+            else -> 2           // Gradual late-game tapering
+        }
+
+        var masteryBonusCoins = 0
         val (nextInt, nextFocus, nextAgi, nextStam, statNote) = when (gameKind) {
-            com.kms0701.mypetworld.model.MiniGameKind.MEMORY ->
-                StatTuple(clampStat(pet.intelligence + statGain), pet.focus, pet.agility, pet.stamina, "🧠지능+$statGain")
-            com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS ->
-                StatTuple(pet.intelligence, clampStat(pet.focus + statGain), pet.agility, pet.stamina, "🎯집중력+$statGain")
-            com.kms0701.mypetworld.model.MiniGameKind.FRUIT_CATCH ->
-                StatTuple(pet.intelligence, pet.focus, clampStat(pet.agility + statGain), pet.stamina, "⚡민첩성+$statGain")
-            com.kms0701.mypetworld.model.MiniGameKind.OBSTACLE_DODGE ->
-                StatTuple(pet.intelligence, pet.focus, pet.agility, clampStat(pet.stamina + statGain), "💪체력+$statGain")
-            null ->
-                StatTuple(pet.intelligence, pet.focus, pet.agility, pet.stamina, "")
+            com.kms0701.mypetworld.model.MiniGameKind.MEMORY -> {
+                val g = statGrowthGain(pet.intelligence)
+                if (g == 0) {
+                    masteryBonusCoins = 15
+                    StatTuple(100, pet.focus, pet.agility, pet.stamina, "🧠지능 MAX! 🪙+15")
+                } else {
+                    StatTuple(clampStat(pet.intelligence + g), pet.focus, pet.agility, pet.stamina, "🧠지능+$g")
+                }
+            }
+            com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS -> {
+                val g = statGrowthGain(pet.focus)
+                if (g == 0) {
+                    masteryBonusCoins = 15
+                    StatTuple(pet.intelligence, 100, pet.agility, pet.stamina, "🎯집중력 MAX! 🪙+15")
+                } else {
+                    StatTuple(pet.intelligence, clampStat(pet.focus + g), pet.agility, pet.stamina, "🎯집중력+$g")
+                }
+            }
+            com.kms0701.mypetworld.model.MiniGameKind.FRUIT_CATCH -> {
+                val g = statGrowthGain(pet.agility)
+                if (g == 0) {
+                    masteryBonusCoins = 15
+                    StatTuple(pet.intelligence, pet.focus, 100, pet.stamina, "⚡민첩성 MAX! 🪙+15")
+                } else {
+                    StatTuple(pet.intelligence, pet.focus, clampStat(pet.agility + g), pet.stamina, "⚡민첩성+$g")
+                }
+            }
+            com.kms0701.mypetworld.model.MiniGameKind.OBSTACLE_DODGE -> {
+                val g = statGrowthGain(pet.stamina)
+                if (g == 0) {
+                    masteryBonusCoins = 15
+                    StatTuple(pet.intelligence, pet.focus, pet.agility, 100, "💪지구력 MAX! 🪙+15")
+                } else {
+                    StatTuple(pet.intelligence, pet.focus, pet.agility, clampStat(pet.stamina + g), "💪지구력+$g")
+                }
+            }
+            null -> StatTuple(pet.intelligence, pet.focus, pet.agility, pet.stamina, "")
         }
 
         val playedPet = pet.copy(
@@ -555,12 +589,13 @@ object PetGameLogic {
             stamina = nextStam,
             isSleeping = false
         )
+        val totalCappedCoins = (cappedCoins + masteryBonusCoins).coerceAtMost(MINI_GAME_MAX_COINS_PER_RUN + 15)
         val msg = if (statNote.isNotEmpty()) "🎉 보상 획득! ($statNote)" else "🎉 미니게임 보상 획득!"
         return applyProgressWithBoostAndMilestones(
             state = baseNext,
             basePet = playedPet,
             baseExpGain = cappedExp,
-            baseCoinsEarned = cappedCoins,
+            baseCoinsEarned = totalCappedCoins,
             baseMessage = msg,
             incrementStreak = false
         )

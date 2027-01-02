@@ -326,35 +326,58 @@ class PetGameLogicTest {
     fun petStatGrowthAndAchievements_unlockAndClaimCorrectly() {
         var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.PUPPY, "초코")
 
-        // Play all 4 mini-games and verify each grows its corresponding pet stat
+        // Play all 4 mini-games and verify each grows its corresponding pet stat (+5 in early 0..29 tier)
         state = PetGameLogic.awardMiniGameReward(
             state, coinsEarned = 40, expEarned = 20, memoryCleared = true,
             gameKind = com.kms0701.mypetworld.model.MiniGameKind.MEMORY, sessionId = "m1"
         ).state
-        assertEquals(9, state.activePet!!.intelligence)
+        assertEquals(10, state.activePet!!.intelligence)
         assertEquals(1, state.memoryClears)
 
         state = PetGameLogic.awardMiniGameReward(
             state, coinsEarned = 50, expEarned = 25, numberGuessWon = true, numberBestRound = 5,
             gameKind = com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS, sessionId = "n1"
         ).state
-        assertEquals(9, state.activePet!!.focus)
+        assertEquals(10, state.activePet!!.focus)
         assertEquals(5, state.bestNumberRound)
 
         state = PetGameLogic.awardMiniGameReward(
             state, coinsEarned = 60, expEarned = 30, fruitScore = 400,
             gameKind = com.kms0701.mypetworld.model.MiniGameKind.FRUIT_CATCH, sessionId = "f1"
         ).state
-        assertEquals(9, state.activePet!!.agility)
+        assertEquals(10, state.activePet!!.agility)
         assertEquals(400, state.bestFruitScore)
 
         state = PetGameLogic.awardMiniGameReward(
             state, coinsEarned = 70, expEarned = 35, dodgeScore = 700,
             gameKind = com.kms0701.mypetworld.model.MiniGameKind.OBSTACLE_DODGE, sessionId = "d1"
         ).state
-        assertEquals(9, state.activePet!!.stamina)
+        assertEquals(10, state.activePet!!.stamina)
         assertEquals(700, state.bestDodgeScore)
         assertEquals(4, state.totalMiniGamesPlayed)
+
+        // Verify mid (30..69 -> +3), late (70..99 -> +2), and MAX (100 -> +15 mastery coins) curve
+        val midState = state.copy(pets = state.pets.map { it.copy(intelligence = 40) })
+        val afterMid = PetGameLogic.awardMiniGameReward(
+            midState, coinsEarned = 20, expEarned = 10,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.MEMORY, sessionId = "m_mid"
+        ).state
+        assertEquals(43, afterMid.activePet!!.intelligence)
+
+        val lateState = state.copy(pets = state.pets.map { it.copy(intelligence = 80) })
+        val afterLate = PetGameLogic.awardMiniGameReward(
+            lateState, coinsEarned = 20, expEarned = 10,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.MEMORY, sessionId = "m_late"
+        ).state
+        assertEquals(82, afterLate.activePet!!.intelligence)
+
+        val maxState = state.copy(pets = state.pets.map { it.copy(intelligence = 100) })
+        val maxRes = PetGameLogic.awardMiniGameReward(
+            maxState, coinsEarned = 20, expEarned = 10,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.MEMORY, sessionId = "m_max"
+        )
+        assertEquals(100, maxRes.state.activePet!!.intelligence)
+        assertTrue(maxRes.coinsEarned >= 35) // 20 base + 15 MAX mastery bonus
 
         // Verify stat assist bonuses stay capped at 12-15% even at stat = 100
         val maxedPet = state.activePet!!.copy(intelligence = 100, focus = 100, agility = 100, stamina = 100)
