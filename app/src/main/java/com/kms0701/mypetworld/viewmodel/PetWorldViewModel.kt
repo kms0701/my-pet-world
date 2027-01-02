@@ -244,6 +244,8 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private val rewardLock = Any()
+
     fun awardMiniGameReward(
         coinsEarned: Int,
         expEarned: Int,
@@ -253,18 +255,20 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         numberGuessWon: Boolean = false,
         sessionId: String? = null
     ) {
-        val result = PetGameLogic.awardMiniGameReward(
-            state = _state.value,
-            coinsEarned = coinsEarned,
-            expEarned = expEarned,
-            fruitScore = fruitScore,
-            dodgeScore = dodgeScore,
-            memoryMoves = memoryMoves,
-            numberGuessWon = numberGuessWon,
-            sessionId = sessionId
-        )
-        if (result.state != _state.value) {
-            handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+        synchronized(rewardLock) {
+            val result = PetGameLogic.awardMiniGameReward(
+                state = _state.value,
+                coinsEarned = coinsEarned,
+                expEarned = expEarned,
+                fruitScore = fruitScore,
+                dodgeScore = dodgeScore,
+                memoryMoves = memoryMoves,
+                numberGuessWon = numberGuessWon,
+                sessionId = sessionId
+            )
+            if (result.state != _state.value) {
+                handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+            }
         }
     }
 

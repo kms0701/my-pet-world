@@ -52,6 +52,7 @@ class PetStorageRepository(private val context: Context) {
             root.put("lastPetRewardMillis", state.lastPetRewardMillis)
             root.put("lastSleepRewardMillis", state.lastSleepRewardMillis)
             root.put("lastEmergencyCureMillis", state.lastEmergencyCureMillis)
+            root.put("lastMiniGameSessionId", state.lastMiniGameSessionId ?: JSONObject.NULL)
             root.put("lastSavedAtMillis", state.lastSavedAtMillis)
 
             val petsArr = JSONArray()
@@ -147,6 +148,7 @@ class PetStorageRepository(private val context: Context) {
                 lastPetRewardMillis = root.optLong("lastPetRewardMillis", 0L),
                 lastSleepRewardMillis = root.optLong("lastSleepRewardMillis", 0L),
                 lastEmergencyCureMillis = root.optLong("lastEmergencyCureMillis", 0L),
+                lastMiniGameSessionId = root.optNullableString("lastMiniGameSessionId"),
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)
             )
         }

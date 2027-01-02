@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionCode = 10
-val appVersionName = "1.8.1"
+val appVersionCode = 11
+val appVersionName = "1.8.2"
 
 base {
     archivesName.set("MyPetWorld-v$appVersionName")
