@@ -478,6 +478,7 @@ object PetGameLogic {
 
     const val MINI_GAME_MAX_COINS_PER_RUN = 180
     const val MINI_GAME_MAX_EXP_PER_RUN = 80
+    private const val MAX_TRACKED_SESSIONS = 50
 
     fun awardMiniGameReward(
         state: GameSaveState,
@@ -489,13 +490,18 @@ object PetGameLogic {
         numberGuessWon: Boolean = false,
         sessionId: String? = null
     ): ActionResult {
-        // Prevent duplicate reward claims for the same mini-game session
-        if (!sessionId.isNullOrBlank() && sessionId == state.lastMiniGameSessionId) {
+        // Prevent duplicate reward claims for any recent mini-game session
+        if (!sessionId.isNullOrBlank() && sessionId in state.claimedMiniGameSessionIds) {
             return ActionResult(state, message = "이미 보상을 받은 게임 기록입니다.")
         }
 
         val cappedCoins = coinsEarned.coerceIn(0, MINI_GAME_MAX_COINS_PER_RUN)
         val cappedExp = expEarned.coerceIn(0, MINI_GAME_MAX_EXP_PER_RUN)
+        val nextSessions = if (!sessionId.isNullOrBlank()) {
+            (state.claimedMiniGameSessionIds + sessionId).takeLast(MAX_TRACKED_SESSIONS)
+        } else {
+            state.claimedMiniGameSessionIds
+        }
 
         val pet = state.activePet
         val baseNext = state.copy(
@@ -506,7 +512,7 @@ object PetGameLogic {
             } else state.bestMemoryMoves,
             numberGuessWins = if (numberGuessWon) state.numberGuessWins + 1 else state.numberGuessWins,
             missionGameCount = state.missionGameCount + 1,
-            lastMiniGameSessionId = sessionId ?: state.lastMiniGameSessionId
+            claimedMiniGameSessionIds = nextSessions
         )
 
         if (pet == null) {

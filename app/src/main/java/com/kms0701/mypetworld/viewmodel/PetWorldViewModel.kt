@@ -244,8 +244,6 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    private val rewardLock = Any()
-
     fun awardMiniGameReward(
         coinsEarned: Int,
         expEarned: Int,
@@ -255,19 +253,34 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         numberGuessWon: Boolean = false,
         sessionId: String? = null
     ) {
-        synchronized(rewardLock) {
-            val result = PetGameLogic.awardMiniGameReward(
-                state = _state.value,
-                coinsEarned = coinsEarned,
-                expEarned = expEarned,
-                fruitScore = fruitScore,
-                dodgeScore = dodgeScore,
-                memoryMoves = memoryMoves,
-                numberGuessWon = numberGuessWon,
-                sessionId = sessionId
-            )
+        viewModelScope.launch {
+            val result = repository.updateStateTransaction { current ->
+                val action = PetGameLogic.awardMiniGameReward(
+                    state = current,
+                    coinsEarned = coinsEarned,
+                    expEarned = expEarned,
+                    fruitScore = fruitScore,
+                    dodgeScore = dodgeScore,
+                    memoryMoves = memoryMoves,
+                    numberGuessWon = numberGuessWon,
+                    sessionId = sessionId
+                )
+                action.state to action
+            }
             if (result.state != _state.value) {
-                handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+                _state.value = result.state
+                if (result.leveledUp) {
+                    playSound(SoundEffect.LEVEL_UP)
+                    triggerEffect(CareEffectType.LEVEL_UP)
+                    if (result.levelUpEvent != null) {
+                        _levelUpEvent.value = result.levelUpEvent
+                    }
+                    showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성!")
+                } else {
+                    playSound(SoundEffect.GAME_WIN)
+                    triggerEffect(CareEffectType.LEVEL_UP)
+                    if (result.message.isNotBlank()) showBanner(result.message)
+                }
             }
         }
     }

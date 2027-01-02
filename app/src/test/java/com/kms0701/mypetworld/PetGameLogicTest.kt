@@ -303,14 +303,22 @@ class PetGameLogicTest {
         )
         assertTrue(first.coinsEarned <= PetGameLogic.MINI_GAME_MAX_COINS_PER_RUN + 60)
 
-        // Claiming the exact same sessionId again is blocked (no double coins/EXP)
-        val duplicate = PetGameLogic.awardMiniGameReward(
+        // Claiming a second distinct session succeeds, then replaying the older session is still blocked
+        val second = PetGameLogic.awardMiniGameReward(
             state = first.state,
+            coinsEarned = 50,
+            expEarned = 20,
+            sessionId = "DODGE_67890"
+        )
+        assertTrue(second.coinsEarned >= 50)
+
+        val replayOld = PetGameLogic.awardMiniGameReward(
+            state = second.state,
             coinsEarned = 100,
             expEarned = 50,
             sessionId = "FRUIT_12345"
         )
-        assertEquals(first.state, duplicate.state)
-        assertEquals(0, duplicate.coinsEarned)
+        assertEquals(second.state, replayOld.state)
+        assertEquals(0, replayOld.coinsEarned)
     }
 }

@@ -31,6 +31,27 @@ class PetStorageRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Executes a read-modify-write state transition inside a single atomic DataStore transaction,
+     * guaranteeing coins, EXP, and claimed session IDs commit together.
+     */
+    suspend fun <T> updateStateTransaction(transform: (GameSaveState) -> Pair<GameSaveState, T>): T {
+        var resultPayload: T? = null
+        context.petWorldDataStore.edit { prefs ->
+            val current = prefs[saveJsonKey]?.let { raw ->
+                runCatching { decodeState(raw) }.getOrElse { GameSaveState() }
+            } ?: GameSaveState()
+            val (nextState, payload) = transform(current)
+            resultPayload = payload
+            if (nextState != current) {
+                val stamped = nextState.copy(lastSavedAtMillis = System.currentTimeMillis())
+                prefs[saveJsonKey] = encodeState(stamped)
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        return resultPayload as T
+    }
+
     companion object {
         fun encodeState(state: GameSaveState): String {
             val root = JSONObject()
@@ -52,7 +73,7 @@ class PetStorageRepository(private val context: Context) {
             root.put("lastPetRewardMillis", state.lastPetRewardMillis)
             root.put("lastSleepRewardMillis", state.lastSleepRewardMillis)
             root.put("lastEmergencyCureMillis", state.lastEmergencyCureMillis)
-            root.put("lastMiniGameSessionId", state.lastMiniGameSessionId ?: JSONObject.NULL)
+            root.put("claimedMiniGameSessionIds", JSONArray(state.claimedMiniGameSessionIds))
             root.put("lastSavedAtMillis", state.lastSavedAtMillis)
 
             val petsArr = JSONArray()
@@ -148,7 +169,9 @@ class PetStorageRepository(private val context: Context) {
                 lastPetRewardMillis = root.optLong("lastPetRewardMillis", 0L),
                 lastSleepRewardMillis = root.optLong("lastSleepRewardMillis", 0L),
                 lastEmergencyCureMillis = root.optLong("lastEmergencyCureMillis", 0L),
-                lastMiniGameSessionId = root.optNullableString("lastMiniGameSessionId"),
+                claimedMiniGameSessionIds = root.optStringList("claimedMiniGameSessionIds").ifEmpty {
+                    listOfNotNull(root.optNullableString("lastMiniGameSessionId"))
+                },
                 lastSavedAtMillis = root.optLong("lastSavedAtMillis", 0L)
             )
         }
@@ -235,6 +258,15 @@ class PetStorageRepository(private val context: Context) {
                 set += arr.getString(i)
             }
             return set
+        }
+
+        private fun JSONObject.optStringList(key: String): List<String> {
+            val arr = optJSONArray(key) ?: return emptyList()
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                list += arr.getString(i)
+            }
+            return list
         }
     }
 }
