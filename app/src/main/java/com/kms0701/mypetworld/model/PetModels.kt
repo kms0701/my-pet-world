@@ -258,6 +258,7 @@ data class GameSaveState(
     val lastPetRewardMillis: Long = 0L,
     val lastSleepRewardMillis: Long = 0L,
     val lastEmergencyCureMillis: Long = 0L,
+    val lastMiniGameSessionId: String? = null,
     val lastSavedAtMillis: Long = 0L
 ) {
     val activePet: PetState?

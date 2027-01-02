@@ -54,32 +54,47 @@ private enum class ActiveMiniGame {
 fun MiniGamesHubScreen(
     state: GameSaveState,
     onPlaySound: (SoundEffect) -> Unit,
-    onAwardReward: (coins: Int, exp: Int, fruitScore: Int?, dodgeScore: Int?, memoryMoves: Int?, numberWon: Boolean) -> Unit
+    onAwardReward: (coins: Int, exp: Int, fruitScore: Int?, dodgeScore: Int?, memoryMoves: Int?, numberWon: Boolean, sessionId: String) -> Unit
 ) {
     var activeGame by remember { mutableStateOf(ActiveMiniGame.NONE) }
+    var currentSessionId by remember { mutableStateOf("") }
+
+    fun launchGame(game: ActiveMiniGame) {
+        onPlaySound(SoundEffect.TAP)
+        currentSessionId = "${game.name}_${System.currentTimeMillis()}"
+        activeGame = game
+    }
 
     when (activeGame) {
         ActiveMiniGame.MEMORY -> MemoryCardGame(
             onPlaySound = onPlaySound,
-            onFinish = { coins, exp, moves -> onAwardReward(coins, exp, null, null, moves, false) },
+            onFinish = { coins, exp, moves ->
+                onAwardReward(coins, exp, null, null, moves, false, currentSessionId)
+            },
             onBack = { activeGame = ActiveMiniGame.NONE }
         )
 
         ActiveMiniGame.NUMBER_GUESS -> NumberGuessGame(
             onPlaySound = onPlaySound,
-            onFinish = { coins, exp, won -> onAwardReward(coins, exp, null, null, null, won) },
+            onFinish = { coins, exp, won ->
+                onAwardReward(coins, exp, null, null, null, won, currentSessionId)
+            },
             onBack = { activeGame = ActiveMiniGame.NONE }
         )
 
         ActiveMiniGame.FRUIT_CATCH -> FruitCatchGame(
             onPlaySound = onPlaySound,
-            onFinish = { coins, exp, score -> onAwardReward(coins, exp, score, null, null, false) },
+            onFinish = { coins, exp, score ->
+                onAwardReward(coins, exp, score, null, null, false, currentSessionId)
+            },
             onBack = { activeGame = ActiveMiniGame.NONE }
         )
 
         ActiveMiniGame.OBSTACLE_DODGE -> ObstacleDodgeGame(
             onPlaySound = onPlaySound,
-            onFinish = { coins, exp, score -> onAwardReward(coins, exp, null, score, null, false) },
+            onFinish = { coins, exp, score ->
+                onAwardReward(coins, exp, null, score, null, false, currentSessionId)
+            },
             onBack = { activeGame = ActiveMiniGame.NONE }
         )
 
@@ -121,52 +136,40 @@ fun MiniGamesHubScreen(
                     recordText = if (state.bestMemoryMoves > 0) "최고 기록: ${state.bestMemoryMoves}회" else "도전 전",
                     bgColor = Color(0xFFFFE5EC),
                     accentColor = CoralPink,
-                    onClick = {
-                        onPlaySound(SoundEffect.TAP)
-                        activeGame = ActiveMiniGame.MEMORY
-                    }
+                    onClick = { launchGame(ActiveMiniGame.MEMORY) }
                 )
                 Spacer(Modifier.height(12.dp))
 
                 MiniGameCard(
                     emoji = "🔢",
                     title = "숫자 맞히기",
-                    description = "1~50 → 1~100 → 1~250 → 1~500 라운드마다 범위 확장!",
+                    description = "1~50 → 1~100 → 1~250 → 1~500 → 1~1000 도전!",
                     recordText = "성공 횟수: ${state.numberGuessWins}회",
                     bgColor = Color(0xFFE0F2FE),
                     accentColor = SkyBlue,
-                    onClick = {
-                        onPlaySound(SoundEffect.TAP)
-                        activeGame = ActiveMiniGame.NUMBER_GUESS
-                    }
+                    onClick = { launchGame(ActiveMiniGame.NUMBER_GUESS) }
                 )
                 Spacer(Modifier.height(12.dp))
 
                 MiniGameCard(
                     emoji = "🍎",
                     title = "과일 잡기",
-                    description = "Lv.1→Lv.4 FEVER! 갈수록 빨라지고 바람·폭탄이 늘어나요!",
+                    description = "Lv.1→Lv.4 FEVER! 콤보 보너스 & 피격 1초 무적!",
                     recordText = "최고 점수: ${state.bestFruitScore}점",
                     bgColor = Color(0xFFD8F3DC),
                     accentColor = MintGreen,
-                    onClick = {
-                        onPlaySound(SoundEffect.TAP)
-                        activeGame = ActiveMiniGame.FRUIT_CATCH
-                    }
+                    onClick = { launchGame(ActiveMiniGame.FRUIT_CATCH) }
                 )
                 Spacer(Modifier.height(12.dp))
 
                 MiniGameCard(
                     emoji = "🚀",
                     title = "장애물 피하기",
-                    description = "Lv.1→Lv.6 가속 러너! 높은 기둥·비행 장애물까지 등장!",
+                    description = "Lv.1→Lv.6 가속 러너! 높은 기둥·비행 장애물 회피!",
                     recordText = "최고 기록: ${state.bestDodgeScore}점",
                     bgColor = Color(0xFFF3E8FF),
                     accentColor = LavenderPurple,
-                    onClick = {
-                        onPlaySound(SoundEffect.TAP)
-                        activeGame = ActiveMiniGame.OBSTACLE_DODGE
-                    }
+                    onClick = { launchGame(ActiveMiniGame.OBSTACLE_DODGE) }
                 )
             }
         }

@@ -46,10 +46,11 @@ private data class GuessRoundConfig(
 )
 
 private fun guessConfigFor(round: Int): GuessRoundConfig = when (round) {
-    1 -> GuessRoundConfig(1, maxNumber = 50, maxAttempts = 7, baseCoins = 35, baseExp = 24)
-    2 -> GuessRoundConfig(2, maxNumber = 100, maxAttempts = 7, baseCoins = 55, baseExp = 34)
-    3 -> GuessRoundConfig(3, maxNumber = 250, maxAttempts = 8, baseCoins = 85, baseExp = 46)
-    else -> GuessRoundConfig(round, maxNumber = 500, maxAttempts = 9, baseCoins = 120, baseExp = 60)
+    1 -> GuessRoundConfig(1, maxNumber = 50, maxAttempts = 7, baseCoins = 30, baseExp = 20)
+    2 -> GuessRoundConfig(2, maxNumber = 100, maxAttempts = 6, baseCoins = 45, baseExp = 26)
+    3 -> GuessRoundConfig(3, maxNumber = 250, maxAttempts = 7, baseCoins = 65, baseExp = 34)
+    4 -> GuessRoundConfig(4, maxNumber = 500, maxAttempts = 8, baseCoins = 85, baseExp = 42)
+    else -> GuessRoundConfig(round, maxNumber = 1000, maxAttempts = 9, baseCoins = 105, baseExp = 50)
 }
 
 @Composable
@@ -221,7 +222,7 @@ fun NumberGuessGame(
                                         }
                                         else -> {
                                             onPlaySound(SoundEffect.TAP)
-                                            if (inputText.length < 3) inputText += key
+                                            if (inputText.length < 4) inputText += key
                                         }
                                     }
                                 },

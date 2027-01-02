@@ -28,8 +28,9 @@ class PetGameLogicTest {
     @Test
     fun feedAndGrow_levelsUpAndEvolvesThroughStages() {
         var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 500), PetSpecies.KITTY, "모찌")
-        // Give enough EXP to reach Lv.3 (CHILD)
-        val result = PetGameLogic.awardMiniGameReward(state, coinsEarned = 50, expEarned = 130)
+        // Give enough EXP across 2 sessions to reach Lv.3 (CHILD)
+        state = PetGameLogic.awardMiniGameReward(state, coinsEarned = 50, expEarned = 70, sessionId = "s1").state
+        val result = PetGameLogic.awardMiniGameReward(state, coinsEarned = 50, expEarned = 70, sessionId = "s2")
         state = result.state
 
         val pet = state.activePet!!
@@ -123,14 +124,20 @@ class PetGameLogicTest {
 
     @Test
     fun legendStage_unlocksAtLevel15WithMilestoneGifts() {
-        val state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.PENGUIN, "핑구")
-        val res = PetGameLogic.awardMiniGameReward(state, coinsEarned = 10, expEarned = 3500)
-        val pet = res.state.activePet!!
+        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.PENGUIN, "핑구")
+        var lastResult = PetGameLogic.awardMiniGameReward(state, coinsEarned = 10, expEarned = 80, sessionId = "l_0")
+        state = lastResult.state
+        var sawMilestone = lastResult.levelUpEvent?.milestoneGiftText != null
+        for (i in 1..45) {
+            lastResult = PetGameLogic.awardMiniGameReward(state, coinsEarned = 10, expEarned = 80, sessionId = "l_$i")
+            state = lastResult.state
+            if (lastResult.levelUpEvent?.milestoneGiftText != null) sawMilestone = true
+        }
+        val pet = state.activePet!!
         assertTrue(pet.level >= 15)
         assertEquals(GrowthStage.LEGEND, pet.growthStage)
-        assertTrue("PENGUIN_LEGEND" in res.state.unlockedCodex)
-        assertNotNull(res.levelUpEvent)
-        assertNotNull(res.levelUpEvent!!.milestoneGiftText)
+        assertTrue("PENGUIN_LEGEND" in state.unlockedCodex)
+        assertTrue(sawMilestone)
     }
 
     @Test
@@ -281,5 +288,29 @@ class PetGameLogicTest {
         val fullState = state.copy(pets = state.pets.map { it.copy(hunger = 99, cleanliness = 96) })
         assertEquals(fullState, PetGameLogic.feedPet(fullState, "basic_kibble").state)
         assertEquals(fullState, PetGameLogic.bathePet(fullState).state)
+    }
+
+    @Test
+    fun miniGameReward_enforcesCapsAndBlocksDuplicateSession() {
+        val initial = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.FOX, "여울")
+
+        // Excessive coins/EXP are clamped to per-run cap
+        val first = PetGameLogic.awardMiniGameReward(
+            state = initial,
+            coinsEarned = 9999,
+            expEarned = 9999,
+            sessionId = "FRUIT_12345"
+        )
+        assertTrue(first.coinsEarned <= PetGameLogic.MINI_GAME_MAX_COINS_PER_RUN + 60)
+
+        // Claiming the exact same sessionId again is blocked (no double coins/EXP)
+        val duplicate = PetGameLogic.awardMiniGameReward(
+            state = first.state,
+            coinsEarned = 100,
+            expEarned = 50,
+            sessionId = "FRUIT_12345"
+        )
+        assertEquals(first.state, duplicate.state)
+        assertEquals(0, duplicate.coinsEarned)
     }
 }

@@ -81,6 +81,8 @@ fun FruitCatchGame(
     var items by remember { mutableStateOf<List<FallingItem>>(emptyList()) }
     var score by remember { mutableIntStateOf(0) }
     var lives by remember { mutableIntStateOf(3) }
+    var fruitCombo by remember { mutableIntStateOf(0) }
+    var invincibleSec by remember { mutableFloatStateOf(0f) }
     var timeLeft by remember { mutableIntStateOf(totalDurationSec) }
     var isRunning by remember { mutableStateOf(true) }
     var isPaused by remember { mutableStateOf(false) }
@@ -101,7 +103,7 @@ fun FruitCatchGame(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // VSync frame-synchronized loop with progressive difficulty
+    // VSync frame-synchronized loop with decoupled progressive difficulty & 1s invincibility
     LaunchedEffect(isRunning, isPaused) {
         if (!isRunning || isPaused) return@LaunchedEffect
         var nextId = (items.maxOfOrNull { it.id } ?: 0) + 1
@@ -118,6 +120,10 @@ fun FruitCatchGame(
             val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
             lastFrameNanos = frameNanos
 
+            if (invincibleSec > 0f) {
+                invincibleSec = (invincibleSec - dt).coerceAtLeast(0f)
+            }
+
             spawnTimer += dt
             secAccum += dt
 
@@ -126,24 +132,25 @@ fun FruitCatchGame(
                 timeLeft = (timeLeft - 1).coerceAtLeast(0)
             }
 
+            // Decoupled progression: Lv.1 adapt -> Lv.2 speed -> Lv.3 wind -> Lv.4 FEVER (bomb capped at 26%)
             val phase = ((totalDurationSec - timeLeft) / 9 + 1).coerceIn(1, 4)
             val spawnInterval = when (phase) {
-                1 -> 0.50f
-                2 -> 0.37f
-                3 -> 0.28f
-                else -> 0.21f
+                1 -> 0.54f
+                2 -> 0.42f
+                3 -> 0.34f
+                else -> 0.27f
             }
             val speedMult = when (phase) {
                 1 -> 1.00f
-                2 -> 1.28f
-                3 -> 1.56f
-                else -> 1.88f
+                2 -> 1.25f
+                3 -> 1.38f
+                else -> 1.55f
             }
             val bombChance = when (phase) {
-                1 -> 0.15f
-                2 -> 0.24f
-                3 -> 0.32f
-                else -> 0.38f
+                1 -> 0.12f
+                2 -> 0.16f
+                3 -> 0.20f
+                else -> 0.26f
             }
 
             if (spawnTimer >= spawnInterval) {
@@ -151,17 +158,17 @@ fun FruitCatchGame(
                 val roll = Random.nextFloat()
                 val kind = when {
                     roll < bombChance -> FallingKind.BOMB
-                    roll < bombChance + 0.14f -> FallingKind.STAR
-                    roll < bombChance + 0.42f -> FallingKind.BERRY
+                    roll < bombChance + 0.16f -> FallingKind.STAR
+                    roll < bombChance + 0.45f -> FallingKind.BERRY
                     else -> FallingKind.APPLE
                 }
-                val windVx = if (phase >= 3) (Random.nextFloat() - 0.5f) * (0.22f * (phase - 2)) else 0f
+                val windVx = if (phase >= 3) (Random.nextFloat() - 0.5f) * 0.20f else 0f
                 items = items + FallingItem(
                     id = nextId++,
-                    x = Random.nextFloat() * 0.82f + 0.09f,
+                    x = Random.nextFloat() * 0.80f + 0.10f,
                     y = 0.02f,
                     vx = windVx,
-                    speed = (Random.nextFloat() * 0.24f + 0.42f) * speedMult,
+                    speed = (Random.nextFloat() * 0.20f + 0.38f) * speedMult,
                     kind = kind
                 )
             }
@@ -175,14 +182,21 @@ fun FruitCatchGame(
                     nvx = -nvx
                 }
                 val ny = item.y + item.speed * dt
-                val caught = ny in 0.80f..0.92f && abs(nx - playerX) < 0.125f
+                val caught = ny in 0.80f..0.91f && abs(nx - playerX) < 0.12f
                 if (caught) {
                     if (item.kind == FallingKind.BOMB) {
-                        score = (score + item.kind.points).coerceAtLeast(0)
-                        lives = (lives - 1).coerceAtLeast(0)
-                        onPlaySound(SoundEffect.GAME_FAIL)
+                        if (invincibleSec <= 0f) {
+                            score = (score + item.kind.points).coerceAtLeast(0)
+                            lives = (lives - 1).coerceAtLeast(0)
+                            fruitCombo = 0
+                            invincibleSec = 1.0f // 1s invincibility prevents instant double-hit death
+                            onPlaySound(SoundEffect.GAME_FAIL)
+                        }
                     } else {
-                        score += item.kind.points + (phase - 1) * 3
+                        fruitCombo += 1
+                        val comboBonus = if (fruitCombo >= 5) 5 else 0
+                        val feverMult = if (phase == 4) 1.5f else 1.0f
+                        score += ((item.kind.points + comboBonus) * feverMult).toInt()
                         onPlaySound(SoundEffect.COIN)
                     }
                 } else if (ny < 1.03f) {
@@ -218,7 +232,7 @@ fun FruitCatchGame(
                 Text("🍎 과일 잡기", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = DeepCocoa)
                 Surface(color = Color(0xFFF3E8FF), shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        text = if (difficultyLevel == 4) "🔥 Lv.4 FEVER!" else "🔥 난이도 Lv.$difficultyLevel",
+                        text = if (difficultyLevel == 4) "🔥 Lv.4 FEVER (1.5배!)" else "🔥 난이도 Lv.$difficultyLevel",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (difficultyLevel == 4) CoralPink else LavenderPurple,
@@ -251,8 +265,11 @@ fun FruitCatchGame(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "점수: ${score}점 (시간이 갈수록 빨라지고 바람이 불어요!)",
-                fontSize = 11.sp,
+                text = buildString {
+                    append("점수: ${score}점")
+                    if (fruitCombo >= 3) append(" · 🔥${fruitCombo}콤보!")
+                },
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = WarmGray
             )
@@ -285,7 +302,11 @@ fun FruitCatchGame(
 
                 drawRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFFCDEFFD), Color(0xFFFFF8F0), Color(0xFFD8F3DC))
+                        if (difficultyLevel == 4) {
+                            listOf(Color(0xFFFFE5EC), Color(0xFFFFF3CC), Color(0xFFD8F3DC))
+                        } else {
+                            listOf(Color(0xFFCDEFFD), Color(0xFFFFF8F0), Color(0xFFD8F3DC))
+                        }
                     )
                 )
                 drawRect(
@@ -308,18 +329,20 @@ fun FruitCatchGame(
                     }
                 }
 
+                // Blink basket while invincible (1s after bomb hit)
+                val basketAlpha = if (invincibleSec > 0f && ((invincibleSec * 12).toInt() % 2 == 0)) 0.45f else 1f
                 val basketW = w * 0.21f
                 val basketH = h * 0.065f
                 val bx = playerX * w - basketW / 2f
                 val by = h * 0.83f
                 drawRoundRect(
-                    color = Color(0xFFDDA15E),
+                    color = Color(0xFFDDA15E).copy(alpha = basketAlpha),
                     topLeft = Offset(bx, by),
                     size = Size(basketW, basketH),
                     cornerRadius = CornerRadius(18f, 18f)
                 )
                 drawRoundRect(
-                    color = Color(0xFFBC6C25),
+                    color = Color(0xFFBC6C25).copy(alpha = basketAlpha),
                     topLeft = Offset(bx - 6f, by - 6f),
                     size = Size(basketW + 12f, basketH * 0.32f),
                     cornerRadius = CornerRadius(12f, 12f)
@@ -413,6 +436,8 @@ fun FruitCatchGame(
                                     items = emptyList()
                                     score = 0
                                     lives = 3
+                                    fruitCombo = 0
+                                    invincibleSec = 0f
                                     timeLeft = totalDurationSec
                                     playerX = 0.5f
                                     rewardClaimed = false

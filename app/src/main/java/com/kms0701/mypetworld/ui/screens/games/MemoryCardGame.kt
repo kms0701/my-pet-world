@@ -33,6 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.kms0701.mypetworld.audio.SoundEffect
 import com.kms0701.mypetworld.ui.theme.CoralPink
 import com.kms0701.mypetworld.ui.theme.DeepCocoa
@@ -59,9 +63,9 @@ private data class MemoryStageConfig(
 )
 
 private fun stageConfigFor(stage: Int): MemoryStageConfig = when (stage) {
-    1 -> MemoryStageConfig(1, rows = 4, cols = 3, timeLimitSec = 45, mismatchDelayMs = 620L, baseCoins = 45, baseExp = 25)
-    2 -> MemoryStageConfig(2, rows = 4, cols = 4, timeLimitSec = 50, mismatchDelayMs = 500L, baseCoins = 75, baseExp = 38)
-    else -> MemoryStageConfig(3, rows = 5, cols = 4, timeLimitSec = 55, mismatchDelayMs = 420L, baseCoins = 115, baseExp = 55)
+    1 -> MemoryStageConfig(1, rows = 4, cols = 3, timeLimitSec = 45, mismatchDelayMs = 700L, baseCoins = 45, baseExp = 24)
+    2 -> MemoryStageConfig(2, rows = 4, cols = 4, timeLimitSec = 55, mismatchDelayMs = 650L, baseCoins = 65, baseExp = 32)
+    else -> MemoryStageConfig(3, rows = 5, cols = 4, timeLimitSec = 65, mismatchDelayMs = 600L, baseCoins = 95, baseExp = 44)
 }
 
 private fun createShuffledDeck(pairCount: Int): List<MemoryCard> {
@@ -89,13 +93,25 @@ fun MemoryCardGame(
     var isChecking by remember(stage) { mutableStateOf(false) }
     var isWon by remember(stage) { mutableStateOf(false) }
     var isTimeOut by remember(stage) { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
     var totalCoinsEarned by remember { mutableIntStateOf(0) }
     var totalExpEarned by remember { mutableIntStateOf(0) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
+    // Pause countdown timer when app goes to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) isPaused = true
+            else if (event == Lifecycle.Event.ON_RESUME) isPaused = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Countdown timer
-    LaunchedEffect(stage, isWon, isTimeOut) {
-        while (!isWon && !isTimeOut && timeLeft > 0) {
+    LaunchedEffect(stage, isWon, isTimeOut, isPaused) {
+        while (!isWon && !isTimeOut && !isPaused && timeLeft > 0) {
             delay(1000L)
             timeLeft = (timeLeft - 1).coerceAtLeast(0)
             if (timeLeft == 0 && !isWon) {

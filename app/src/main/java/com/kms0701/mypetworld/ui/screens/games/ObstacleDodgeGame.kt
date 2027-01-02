@@ -145,41 +145,39 @@ fun ObstacleDodgeGame(
             }
 
             if (spawnTimer >= spawnInterval) {
-                spawnTimer = Random.nextFloat() * 0.18f
-                val roll = Random.nextFloat()
-                val kind = when {
-                    phase >= 3 && roll < 0.28f -> RunnerEntityKind.FLYING_HAZARD
-                    phase >= 2 && roll < 0.62f -> RunnerEntityKind.TALL_PILLAR
-                    else -> RunnerEntityKind.GROUND_ROCK
-                }
-                val hVal = when (kind) {
-                    RunnerEntityKind.GROUND_ROCK -> Random.nextFloat() * 0.04f + 0.08f
-                    RunnerEntityKind.TALL_PILLAR -> Random.nextFloat() * 0.04f + 0.15f
-                    RunnerEntityKind.FLYING_HAZARD -> Random.nextFloat() * 0.06f + 0.18f
-                    RunnerEntityKind.COIN -> 0.22f
-                }
-                obstacles = obstacles + RunnerObstacle(
-                    id = nextId++,
-                    x = 1.12f,
-                    height = hVal,
-                    kind = kind
-                )
-                // Lv.4+ occasionally spawns a trailing rock for double-jump challenge
-                if (phase >= 4 && kind == RunnerEntityKind.GROUND_ROCK && Random.nextFloat() < 0.35f) {
+                val rightmostHazardX = obstacles
+                    .filter { it.kind != RunnerEntityKind.COIN }
+                    .maxOfOrNull { it.x } ?: -1f
+                // Guarantee enough horizontal distance for landing + next jump based on current speed
+                val minSafeGapX = (speed * 0.62f).coerceAtLeast(0.42f)
+                if (1.12f - rightmostHazardX >= minSafeGapX) {
+                    spawnTimer = Random.nextFloat() * 0.14f
+                    val roll = Random.nextFloat()
+                    val kind = when {
+                        phase >= 3 && roll < 0.26f -> RunnerEntityKind.FLYING_HAZARD
+                        phase >= 2 && roll < 0.58f -> RunnerEntityKind.TALL_PILLAR
+                        else -> RunnerEntityKind.GROUND_ROCK
+                    }
+                    val hVal = when (kind) {
+                        RunnerEntityKind.GROUND_ROCK -> Random.nextFloat() * 0.03f + 0.08f
+                        RunnerEntityKind.TALL_PILLAR -> Random.nextFloat() * 0.03f + 0.14f
+                        RunnerEntityKind.FLYING_HAZARD -> Random.nextFloat() * 0.05f + 0.19f
+                        RunnerEntityKind.COIN -> 0.22f
+                    }
                     obstacles = obstacles + RunnerObstacle(
                         id = nextId++,
-                        x = 1.32f,
-                        height = 0.09f,
-                        kind = RunnerEntityKind.GROUND_ROCK
+                        x = 1.12f,
+                        height = hVal,
+                        kind = kind
                     )
-                }
-                if (Random.nextFloat() < 0.55f) {
-                    obstacles = obstacles + RunnerObstacle(
-                        id = nextId++,
-                        x = 1.28f,
-                        height = 0.24f,
-                        kind = RunnerEntityKind.COIN
-                    )
+                    if (Random.nextFloat() < 0.55f) {
+                        obstacles = obstacles + RunnerObstacle(
+                            id = nextId++,
+                            x = 1.32f,
+                            height = 0.24f,
+                            kind = RunnerEntityKind.COIN
+                        )
+                    }
                 }
             }
 
@@ -198,14 +196,15 @@ fun ObstacleDodgeGame(
                         }
                     }
                     RunnerEntityKind.FLYING_HAZARD -> {
+                        // Slightly forgiving hitbox vs visual sprite
                         val hazardY = groundY - ob.height
-                        if (abs(nx - 0.22f) < 0.065f && abs((petY - 0.05f) - hazardY) < 0.075f) {
+                        if (abs(nx - 0.22f) < 0.050f && abs((petY - 0.05f) - hazardY) < 0.062f) {
                             hit = true
                         }
                     }
                     RunnerEntityKind.GROUND_ROCK, RunnerEntityKind.TALL_PILLAR -> {
-                        val hitX = abs(nx - 0.22f) < 0.062f
-                        val hitY = petY > (groundY - ob.height + 0.02f)
+                        val hitX = abs(nx - 0.22f) < 0.048f
+                        val hitY = petY > (groundY - ob.height + 0.025f)
                         if (hitX && hitY) {
                             hit = true
                         }
@@ -323,6 +322,13 @@ fun ObstacleDodgeGame(
                                 topLeft = Offset(ox - ow / 2f, gy - oh),
                                 size = Size(ow, oh),
                                 cornerRadius = CornerRadius(14f, 14f)
+                            )
+                            // Golden double-jump warning cap
+                            drawRoundRect(
+                                color = Color(0xFFFFB703),
+                                topLeft = Offset(ox - ow / 2f, gy - oh),
+                                size = Size(ow, oh * 0.18f),
+                                cornerRadius = CornerRadius(10f, 10f)
                             )
                         }
                         RunnerEntityKind.GROUND_ROCK -> {

@@ -476,6 +476,9 @@ object PetGameLogic {
         )
     }
 
+    const val MINI_GAME_MAX_COINS_PER_RUN = 180
+    const val MINI_GAME_MAX_EXP_PER_RUN = 80
+
     fun awardMiniGameReward(
         state: GameSaveState,
         coinsEarned: Int,
@@ -483,8 +486,17 @@ object PetGameLogic {
         fruitScore: Int? = null,
         dodgeScore: Int? = null,
         memoryMoves: Int? = null,
-        numberGuessWon: Boolean = false
+        numberGuessWon: Boolean = false,
+        sessionId: String? = null
     ): ActionResult {
+        // Prevent duplicate reward claims for the same mini-game session
+        if (!sessionId.isNullOrBlank() && sessionId == state.lastMiniGameSessionId) {
+            return ActionResult(state, message = "이미 보상을 받은 게임 기록입니다.")
+        }
+
+        val cappedCoins = coinsEarned.coerceIn(0, MINI_GAME_MAX_COINS_PER_RUN)
+        val cappedExp = expEarned.coerceIn(0, MINI_GAME_MAX_EXP_PER_RUN)
+
         val pet = state.activePet
         val baseNext = state.copy(
             bestFruitScore = if (fruitScore != null) maxOf(state.bestFruitScore, fruitScore) else state.bestFruitScore,
@@ -493,11 +505,12 @@ object PetGameLogic {
                 if (state.bestMemoryMoves == 0) memoryMoves else minOf(state.bestMemoryMoves, memoryMoves)
             } else state.bestMemoryMoves,
             numberGuessWins = if (numberGuessWon) state.numberGuessWins + 1 else state.numberGuessWins,
-            missionGameCount = state.missionGameCount + 1
+            missionGameCount = state.missionGameCount + 1,
+            lastMiniGameSessionId = sessionId ?: state.lastMiniGameSessionId
         )
 
         if (pet == null) {
-            return ActionResult(baseNext.copy(coins = baseNext.coins + coinsEarned.coerceAtLeast(0)), coinsEarned = coinsEarned)
+            return ActionResult(baseNext.copy(coins = baseNext.coins + cappedCoins), coinsEarned = cappedCoins)
         }
 
         val playedPet = pet.copy(
@@ -509,8 +522,8 @@ object PetGameLogic {
         return applyProgressWithBoostAndMilestones(
             state = baseNext,
             basePet = playedPet,
-            baseExpGain = expEarned,
-            baseCoinsEarned = coinsEarned.coerceAtLeast(0),
+            baseExpGain = cappedExp,
+            baseCoinsEarned = cappedCoins,
             baseMessage = "🎉 미니게임 보상 획득!",
             incrementStreak = false
         )

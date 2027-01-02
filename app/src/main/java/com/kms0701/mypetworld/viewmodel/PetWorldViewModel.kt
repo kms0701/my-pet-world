@@ -250,7 +250,8 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         fruitScore: Int? = null,
         dodgeScore: Int? = null,
         memoryMoves: Int? = null,
-        numberGuessWon: Boolean = false
+        numberGuessWon: Boolean = false,
+        sessionId: String? = null
     ) {
         val result = PetGameLogic.awardMiniGameReward(
             state = _state.value,
@@ -259,9 +260,12 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
             fruitScore = fruitScore,
             dodgeScore = dodgeScore,
             memoryMoves = memoryMoves,
-            numberGuessWon = numberGuessWon
+            numberGuessWon = numberGuessWon,
+            sessionId = sessionId
         )
-        handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+        if (result.state != _state.value) {
+            handleActionResult(result, CareEffectType.LEVEL_UP, SoundEffect.GAME_WIN)
+        }
     }
 
     fun buyFood(foodId: String) {
