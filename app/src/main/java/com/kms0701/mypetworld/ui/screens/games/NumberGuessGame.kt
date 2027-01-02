@@ -55,8 +55,9 @@ private fun guessConfigFor(round: Int): GuessRoundConfig = when (round) {
 
 @Composable
 fun NumberGuessGame(
+    rewardBonusPercent: Int = 0,
     onPlaySound: (SoundEffect) -> Unit,
-    onFinish: (coins: Int, exp: Int, won: Boolean) -> Unit,
+    onFinish: (coins: Int, exp: Int, won: Boolean, bestRound: Int) -> Unit,
     onBack: () -> Unit
 ) {
     var round by remember { mutableIntStateOf(1) }
@@ -74,6 +75,7 @@ fun NumberGuessGame(
     var totalCoinsEarned by remember { mutableIntStateOf(0) }
     var totalExpEarned by remember { mutableIntStateOf(0) }
     var anyWon by remember { mutableStateOf(false) }
+    var bestRoundReached by remember { mutableIntStateOf(1) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
     fun submitGuess() {
@@ -273,7 +275,10 @@ fun NumberGuessGame(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (won) {
                             Button(
-                                onClick = { round += 1 },
+                                onClick = {
+                                    round += 1
+                                    bestRoundReached = maxOf(bestRoundReached, round)
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = CoralPink),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
@@ -284,7 +289,7 @@ fun NumberGuessGame(
                             onClick = {
                                 if (!rewardClaimed) {
                                     rewardClaimed = true
-                                    onFinish(finalCoins, finalExp, anyWon)
+                                    onFinish(finalCoins, finalExp, anyWon, bestRoundReached)
                                 }
                                 onBack()
                             },

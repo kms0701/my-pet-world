@@ -78,12 +78,14 @@ private fun createShuffledDeck(pairCount: Int): List<MemoryCard> {
 
 @Composable
 fun MemoryCardGame(
+    previewBonusPercent: Int = 0,
     onPlaySound: (SoundEffect) -> Unit,
-    onFinish: (coins: Int, exp: Int, moves: Int) -> Unit,
+    onFinish: (coins: Int, exp: Int, moves: Int, cleared: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     var stage by remember { mutableIntStateOf(1) }
     val config = stageConfigFor(stage)
+    val effectiveMismatchDelayMs = (config.mismatchDelayMs * (1f + previewBonusPercent / 100f)).toLong()
 
     var cards by remember(stage) { mutableStateOf(createShuffledDeck((config.rows * config.cols) / 2)) }
     var firstSelectedId by remember(stage) { mutableStateOf<Int?>(null) }
@@ -96,6 +98,7 @@ fun MemoryCardGame(
     var isPaused by remember { mutableStateOf(false) }
     var totalCoinsEarned by remember { mutableIntStateOf(0) }
     var totalExpEarned by remember { mutableIntStateOf(0) }
+    var anyCleared by remember { mutableStateOf(false) }
     var rewardClaimed by remember { mutableStateOf(false) }
 
     // Pause countdown timer when app goes to background
@@ -134,7 +137,7 @@ fun MemoryCardGame(
                 if (it.id == firstId || it.id == secondId) it.copy(isMatched = true) else it
             }
         } else {
-            delay(config.mismatchDelayMs)
+            delay(effectiveMismatchDelayMs)
             cards = cards.map {
                 if (it.id == firstId || it.id == secondId) it.copy(isFaceUp = false) else it
             }
@@ -145,6 +148,7 @@ fun MemoryCardGame(
 
         if (cards.all { it.isMatched } && !isWon) {
             isWon = true
+            anyCleared = true
             val stageCoins = (config.baseCoins + timeLeft).coerceIn(config.baseCoins, config.baseCoins + 45)
             totalCoinsEarned += stageCoins
             totalExpEarned += config.baseExp
@@ -284,7 +288,7 @@ fun MemoryCardGame(
                             onClick = {
                                 if (!rewardClaimed) {
                                     rewardClaimed = true
-                                    onFinish(finalCoins, finalExp, moves)
+                                    onFinish(finalCoins, finalExp, moves, anyCleared)
                                 }
                                 onBack()
                             },

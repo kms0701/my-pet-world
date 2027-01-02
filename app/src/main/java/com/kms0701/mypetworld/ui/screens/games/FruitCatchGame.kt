@@ -72,11 +72,13 @@ private data class FallingItem(
 
 @Composable
 fun FruitCatchGame(
+    basketBonusPercent: Int = 0,
     onPlaySound: (SoundEffect) -> Unit,
     onFinish: (coins: Int, exp: Int, score: Int) -> Unit,
     onBack: () -> Unit
 ) {
     val totalDurationSec = 35
+    val basketScale = 1f + (basketBonusPercent.coerceIn(0, 12) / 100f)
     var playerX by remember { mutableFloatStateOf(0.5f) }
     var items by remember { mutableStateOf<List<FallingItem>>(emptyList()) }
     var score by remember { mutableIntStateOf(0) }
@@ -182,7 +184,7 @@ fun FruitCatchGame(
                     nvx = -nvx
                 }
                 val ny = item.y + item.speed * dt
-                val caught = ny in 0.80f..0.91f && abs(nx - playerX) < 0.12f
+                val caught = ny in 0.80f..0.91f && abs(nx - playerX) < (0.12f * basketScale)
                 if (caught) {
                     if (item.kind == FallingKind.BOMB) {
                         if (invincibleSec <= 0f) {

@@ -162,6 +162,13 @@ data class RoomTheme(
     val description: String
 )
 
+enum class MiniGameKind(val label: String) {
+    MEMORY("카드 뒤집기"),
+    NUMBER_GUESS("숫자 맞히기"),
+    FRUIT_CATCH("과일 잡기"),
+    OBSTACLE_DODGE("장애물 피하기")
+}
+
 data class PetState(
     val id: String,
     val species: PetSpecies,
@@ -174,6 +181,10 @@ data class PetState(
     val happiness: Int = 80,
     val isSleeping: Boolean = false,
     val isSick: Boolean = false,
+    val intelligence: Int = 5,
+    val focus: Int = 5,
+    val agility: Int = 5,
+    val stamina: Int = 5,
     val equippedHatId: String? = null,
     val equippedFaceId: String? = null,
     val equippedNeckId: String? = null
@@ -182,6 +193,13 @@ data class PetState(
     val expToNextLevel: Int get() = 40 + (level - 1) * 25
     val codexKey: String get() = codexKeyFor(species, growthStage)
     val coinBonusPercent: Int get() = (level / 3) * 5
+
+    // Capped 12-15% fair gameplay assists derived from pet stats
+    val memoryPreviewBonusPercent: Int get() = ((intelligence / 100f) * 15f).toInt().coerceIn(0, 15)
+    val numberRewardBonusPercent: Int get() = ((focus / 100f) * 15f).toInt().coerceIn(0, 15)
+    val fruitBasketBonusPercent: Int get() = ((agility / 100f) * 12f).toInt().coerceIn(0, 12)
+    val dodgeJumpBonusPercent: Int get() = ((stamina / 100f) * 12f).toInt().coerceIn(0, 12)
+
     val title: String
         get() = when {
             level >= 15 -> "🌟 전설의 수호자"
@@ -221,6 +239,18 @@ data class MissionItem(
     val isCompleted: Boolean get() = current >= target
 }
 
+data class AchievementItem(
+    val id: String,
+    val title: String,
+    val emoji: String,
+    val description: String,
+    val current: Int,
+    val target: Int,
+    val rewardCoins: Int,
+    val unlocked: Boolean,
+    val claimed: Boolean
+)
+
 data class LevelUpEvent(
     val petName: String,
     val oldLevel: Int,
@@ -247,7 +277,13 @@ data class GameSaveState(
     val bestFruitScore: Int = 0,
     val bestDodgeScore: Int = 0,
     val bestMemoryMoves: Int = 0,
+    val memoryClears: Int = 0,
     val numberGuessWins: Int = 0,
+    val bestNumberRound: Int = 0,
+    val totalMiniGamesPlayed: Int = 0,
+    val totalMiniGameCoinsEarned: Int = 0,
+    val totalMiniGameExpEarned: Int = 0,
+    val claimedAchievementIds: Set<String> = emptySet(),
     val expBoostCharges: Int = 0,
     val medicineCount: Int = 1,
     val careStreak: Int = 0,
@@ -263,6 +299,69 @@ data class GameSaveState(
 ) {
     val activePet: PetState?
         get() = pets.firstOrNull { it.id == activePetId } ?: pets.firstOrNull()
+
+    val achievements: List<AchievementItem>
+        get() {
+            val base = listOf(
+                AchievementItem(
+                    id = "ach_memory_genius",
+                    title = "기억력 천재",
+                    emoji = "🧠",
+                    description = "카드 뒤집기 5회 클리어",
+                    current = memoryClears.coerceAtMost(5),
+                    target = 5,
+                    rewardCoins = 100,
+                    unlocked = memoryClears >= 5,
+                    claimed = "ach_memory_genius" in claimedAchievementIds
+                ),
+                AchievementItem(
+                    id = "ach_number_doctor",
+                    title = "숫자 박사",
+                    emoji = "🔢",
+                    description = "숫자 맞히기 ROUND 5 도달",
+                    current = bestNumberRound.coerceAtMost(5),
+                    target = 5,
+                    rewardCoins = 120,
+                    unlocked = bestNumberRound >= 5,
+                    claimed = "ach_number_doctor" in claimedAchievementIds
+                ),
+                AchievementItem(
+                    id = "ach_fruit_master",
+                    title = "과일 마스터",
+                    emoji = "🍎",
+                    description = "과일 잡기 350점 달성",
+                    current = bestFruitScore.coerceAtMost(350),
+                    target = 350,
+                    rewardCoins = 120,
+                    unlocked = bestFruitScore >= 350,
+                    claimed = "ach_fruit_master" in claimedAchievementIds
+                ),
+                AchievementItem(
+                    id = "ach_dodge_master",
+                    title = "회피의 달인",
+                    emoji = "🚀",
+                    description = "장애물 피하기 600점 달성",
+                    current = bestDodgeScore.coerceAtMost(600),
+                    target = 600,
+                    rewardCoins = 150,
+                    unlocked = bestDodgeScore >= 600,
+                    claimed = "ach_dodge_master" in claimedAchievementIds
+                )
+            )
+            val unlockedBaseCount = base.count { it.unlocked }
+            val champion = AchievementItem(
+                id = "ach_champion",
+                title = "미니게임 챔피언",
+                emoji = "🏆",
+                description = "위 4종 업적 모두 달성",
+                current = unlockedBaseCount,
+                target = 4,
+                rewardCoins = 300,
+                unlocked = unlockedBaseCount == 4,
+                claimed = "ach_champion" in claimedAchievementIds
+            )
+            return base + champion
+        }
 
     val missions: List<MissionItem>
         get() = listOf(

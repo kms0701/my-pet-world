@@ -321,4 +321,55 @@ class PetGameLogicTest {
         assertEquals(second.state, replayOld.state)
         assertEquals(0, replayOld.coinsEarned)
     }
+
+    @Test
+    fun petStatGrowthAndAchievements_unlockAndClaimCorrectly() {
+        var state = PetGameLogic.hatchNewPet(GameSaveState(coins = 100), PetSpecies.PUPPY, "초코")
+
+        // Play all 4 mini-games and verify each grows its corresponding pet stat
+        state = PetGameLogic.awardMiniGameReward(
+            state, coinsEarned = 40, expEarned = 20, memoryCleared = true,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.MEMORY, sessionId = "m1"
+        ).state
+        assertEquals(9, state.activePet!!.intelligence)
+        assertEquals(1, state.memoryClears)
+
+        state = PetGameLogic.awardMiniGameReward(
+            state, coinsEarned = 50, expEarned = 25, numberGuessWon = true, numberBestRound = 5,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS, sessionId = "n1"
+        ).state
+        assertEquals(9, state.activePet!!.focus)
+        assertEquals(5, state.bestNumberRound)
+
+        state = PetGameLogic.awardMiniGameReward(
+            state, coinsEarned = 60, expEarned = 30, fruitScore = 400,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.FRUIT_CATCH, sessionId = "f1"
+        ).state
+        assertEquals(9, state.activePet!!.agility)
+        assertEquals(400, state.bestFruitScore)
+
+        state = PetGameLogic.awardMiniGameReward(
+            state, coinsEarned = 70, expEarned = 35, dodgeScore = 700,
+            gameKind = com.kms0701.mypetworld.model.MiniGameKind.OBSTACLE_DODGE, sessionId = "d1"
+        ).state
+        assertEquals(9, state.activePet!!.stamina)
+        assertEquals(700, state.bestDodgeScore)
+        assertEquals(4, state.totalMiniGamesPlayed)
+
+        // Verify stat assist bonuses stay capped at 12-15% even at stat = 100
+        val maxedPet = state.activePet!!.copy(intelligence = 100, focus = 100, agility = 100, stamina = 100)
+        assertEquals(15, maxedPet.memoryPreviewBonusPercent)
+        assertEquals(15, maxedPet.numberRewardBonusPercent)
+        assertEquals(12, maxedPet.fruitBasketBonusPercent)
+        assertEquals(12, maxedPet.dodgeJumpBonusPercent)
+
+        // Claim unlocked fruit master achievement once; second claim is blocked
+        val coinsBefore = state.coins
+        val claimRes = PetGameLogic.claimAchievement(state, "ach_fruit_master")
+        assertEquals(coinsBefore + 120, claimRes.state.coins)
+        assertTrue("ach_fruit_master" in claimRes.state.claimedAchievementIds)
+
+        val doubleClaim = PetGameLogic.claimAchievement(claimRes.state, "ach_fruit_master")
+        assertEquals(claimRes.state, doubleClaim.state)
+    }
 }

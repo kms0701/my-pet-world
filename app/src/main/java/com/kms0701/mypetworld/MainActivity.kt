@@ -147,14 +147,19 @@ private fun PetWorldApp(viewModel: PetWorldViewModel = viewModel()) {
                 1 -> MiniGamesHubScreen(
                     state = state,
                     onPlaySound = viewModel::playSound,
-                    onAwardReward = { coins, exp, fruit, dodge, memMoves, numWon, sessionId ->
+                    onStartSession = viewModel::startMiniGameSession,
+                    onClaimAchievement = viewModel::claimAchievement,
+                    onAwardReward = { coins, exp, fruit, dodge, memMoves, memCleared, numWon, numRound, kind, sessionId ->
                         viewModel.awardMiniGameReward(
                             coinsEarned = coins,
                             expEarned = exp,
                             fruitScore = fruit,
                             dodgeScore = dodge,
                             memoryMoves = memMoves,
+                            memoryCleared = memCleared,
                             numberGuessWon = numWon,
+                            numberBestRound = numRound,
+                            gameKind = kind,
                             sessionId = sessionId
                         )
                     }

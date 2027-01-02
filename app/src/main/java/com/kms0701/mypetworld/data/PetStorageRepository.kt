@@ -62,7 +62,13 @@ class PetStorageRepository(private val context: Context) {
             root.put("bestFruitScore", state.bestFruitScore)
             root.put("bestDodgeScore", state.bestDodgeScore)
             root.put("bestMemoryMoves", state.bestMemoryMoves)
+            root.put("memoryClears", state.memoryClears)
             root.put("numberGuessWins", state.numberGuessWins)
+            root.put("bestNumberRound", state.bestNumberRound)
+            root.put("totalMiniGamesPlayed", state.totalMiniGamesPlayed)
+            root.put("totalMiniGameCoinsEarned", state.totalMiniGameCoinsEarned)
+            root.put("totalMiniGameExpEarned", state.totalMiniGameExpEarned)
+            root.put("claimedAchievementIds", JSONArray(state.claimedAchievementIds.toList()))
             root.put("expBoostCharges", state.expBoostCharges)
             root.put("medicineCount", state.medicineCount)
             root.put("careStreak", state.careStreak)
@@ -90,6 +96,10 @@ class PetStorageRepository(private val context: Context) {
                 obj.put("happiness", pet.happiness)
                 obj.put("isSleeping", pet.isSleeping)
                 obj.put("isSick", pet.isSick)
+                obj.put("intelligence", pet.intelligence)
+                obj.put("focus", pet.focus)
+                obj.put("agility", pet.agility)
+                obj.put("stamina", pet.stamina)
                 obj.put("equippedHatId", pet.equippedHatId ?: JSONObject.NULL)
                 obj.put("equippedFaceId", pet.equippedFaceId ?: JSONObject.NULL)
                 obj.put("equippedNeckId", pet.equippedNeckId ?: JSONObject.NULL)
@@ -129,6 +139,10 @@ class PetStorageRepository(private val context: Context) {
                     happiness = obj.optInt("happiness", 80),
                     isSleeping = obj.optBoolean("isSleeping", false),
                     isSick = obj.optBoolean("isSick", false),
+                    intelligence = obj.optInt("intelligence", 5),
+                    focus = obj.optInt("focus", 5),
+                    agility = obj.optInt("agility", 5),
+                    stamina = obj.optInt("stamina", 5),
                     equippedHatId = obj.optNullableString("equippedHatId"),
                     equippedFaceId = obj.optNullableString("equippedFaceId"),
                     equippedNeckId = obj.optNullableString("equippedNeckId")
@@ -158,7 +172,13 @@ class PetStorageRepository(private val context: Context) {
                 bestFruitScore = root.optInt("bestFruitScore", 0),
                 bestDodgeScore = root.optInt("bestDodgeScore", 0),
                 bestMemoryMoves = root.optInt("bestMemoryMoves", 0),
+                memoryClears = root.optInt("memoryClears", 0),
                 numberGuessWins = root.optInt("numberGuessWins", 0),
+                bestNumberRound = root.optInt("bestNumberRound", 0),
+                totalMiniGamesPlayed = root.optInt("totalMiniGamesPlayed", 0),
+                totalMiniGameCoinsEarned = root.optInt("totalMiniGameCoinsEarned", 0),
+                totalMiniGameExpEarned = root.optInt("totalMiniGameExpEarned", 0),
+                claimedAchievementIds = root.optStringSet("claimedAchievementIds"),
                 expBoostCharges = root.optInt("expBoostCharges", 0),
                 medicineCount = root.optInt("medicineCount", 1),
                 careStreak = root.optInt("careStreak", 0),

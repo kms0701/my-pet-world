@@ -365,6 +365,16 @@ fun HomeScreen(
                     StatBarItem("💤 체력", pet.energy, LavenderPurple, Modifier.weight(1f))
                     StatBarItem("❤️ 행복", pet.happiness, MintGreen, Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("🧠 지능 ${pet.intelligence}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CoralPink)
+                    Text("🎯 집중 ${pet.focus}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SkyBlue)
+                    Text("⚡ 민첩 ${pet.agility}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MintGreen)
+                    Text("💪 지구력 ${pet.stamina}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LavenderPurple)
+                }
             }
         }
 

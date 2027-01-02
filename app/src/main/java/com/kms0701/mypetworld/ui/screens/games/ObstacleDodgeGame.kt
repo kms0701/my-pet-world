@@ -69,11 +69,13 @@ private data class RunnerObstacle(
 
 @Composable
 fun ObstacleDodgeGame(
+    jumpBonusPercent: Int = 0,
     onPlaySound: (SoundEffect) -> Unit,
     onFinish: (coins: Int, exp: Int, score: Int) -> Unit,
     onBack: () -> Unit
 ) {
     val groundY = 0.78f
+    val jumpVelocity = -0.98f * (1f + (jumpBonusPercent.coerceIn(0, 12) / 200f))
     var petY by remember { mutableFloatStateOf(groundY) }
     var velocityY by remember { mutableFloatStateOf(0f) }
     var jumpsLeft by remember { mutableIntStateOf(2) }
@@ -102,7 +104,7 @@ fun ObstacleDodgeGame(
     fun jump() {
         if (!isRunning || isPaused) return
         if (jumpsLeft > 0) {
-            velocityY = -0.98f
+            velocityY = jumpVelocity
             jumpsLeft -= 1
             onPlaySound(SoundEffect.JUMP)
         }

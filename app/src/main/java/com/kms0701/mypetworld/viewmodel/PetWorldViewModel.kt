@@ -244,45 +244,87 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private var activeMiniGameSessionId: String? = null
+    private var activeMiniGameKind: com.kms0701.mypetworld.model.MiniGameKind? = null
+
+    fun startMiniGameSession(kind: com.kms0701.mypetworld.model.MiniGameKind): String {
+        val token = "${kind.name}_${java.util.UUID.randomUUID()}"
+        activeMiniGameSessionId = token
+        activeMiniGameKind = kind
+        return token
+    }
+
     fun awardMiniGameReward(
         coinsEarned: Int,
         expEarned: Int,
         fruitScore: Int? = null,
         dodgeScore: Int? = null,
         memoryMoves: Int? = null,
+        memoryCleared: Boolean = false,
         numberGuessWon: Boolean = false,
+        numberBestRound: Int = 0,
+        gameKind: com.kms0701.mypetworld.model.MiniGameKind? = null,
         sessionId: String? = null
     ) {
+        // Verify that the reward comes from an active ViewModel-issued session and consume it once
+        if (sessionId.isNullOrBlank() || sessionId != activeMiniGameSessionId) {
+            return
+        }
+        val verifiedKind = gameKind ?: activeMiniGameKind
+        activeMiniGameSessionId = null
+        activeMiniGameKind = null
+
         viewModelScope.launch {
-            val result = repository.updateStateTransaction { current ->
-                val action = PetGameLogic.awardMiniGameReward(
-                    state = current,
-                    coinsEarned = coinsEarned,
-                    expEarned = expEarned,
-                    fruitScore = fruitScore,
-                    dodgeScore = dodgeScore,
-                    memoryMoves = memoryMoves,
-                    numberGuessWon = numberGuessWon,
-                    sessionId = sessionId
-                )
-                action.state to action
-            }
-            if (result.state != _state.value) {
-                _state.value = result.state
-                if (result.leveledUp) {
-                    playSound(SoundEffect.LEVEL_UP)
-                    triggerEffect(CareEffectType.LEVEL_UP)
-                    if (result.levelUpEvent != null) {
-                        _levelUpEvent.value = result.levelUpEvent
-                    }
-                    showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성!")
-                } else {
-                    playSound(SoundEffect.GAME_WIN)
-                    triggerEffect(CareEffectType.LEVEL_UP)
-                    if (result.message.isNotBlank()) showBanner(result.message)
+            val txResult = runCatching {
+                repository.updateStateTransaction { current ->
+                    val action = PetGameLogic.awardMiniGameReward(
+                        state = current,
+                        coinsEarned = coinsEarned,
+                        expEarned = expEarned,
+                        fruitScore = fruitScore,
+                        dodgeScore = dodgeScore,
+                        memoryMoves = memoryMoves,
+                        memoryCleared = memoryCleared,
+                        numberGuessWon = numberGuessWon,
+                        numberBestRound = numberBestRound,
+                        gameKind = verifiedKind,
+                        sessionId = sessionId
+                    )
+                    action.state to action
                 }
             }
+            txResult.fold(
+                onSuccess = { result ->
+                    if (result.state != _state.value) {
+                        _state.value = result.state
+                        if (result.leveledUp) {
+                            playSound(SoundEffect.LEVEL_UP)
+                            triggerEffect(CareEffectType.LEVEL_UP)
+                            if (result.levelUpEvent != null) {
+                                _levelUpEvent.value = result.levelUpEvent
+                            }
+                            showBanner("🎉 레벨 업! Lv.${result.state.activePet?.level} 달성!")
+                        } else {
+                            playSound(SoundEffect.GAME_WIN)
+                            triggerEffect(CareEffectType.LEVEL_UP)
+                            if (result.message.isNotBlank()) showBanner(result.message)
+                        }
+                    }
+                },
+                onFailure = {
+                    playSound(SoundEffect.GAME_FAIL)
+                    showBanner("⚠️ 저장 중 오류가 발생했습니다. 기기 저장 공간을 확인해 주세요.")
+                }
+            )
         }
+    }
+
+    fun claimAchievement(achievementId: String) {
+        val result = PetGameLogic.claimAchievement(_state.value, achievementId)
+        val changed = result.state != _state.value
+        commitState(result.state)
+        playSound(if (changed) SoundEffect.LEVEL_UP else SoundEffect.GAME_FAIL)
+        if (result.message.isNotBlank()) showBanner(result.message)
     }
 
     fun buyFood(foodId: String) {
@@ -358,7 +400,9 @@ class PetWorldViewModel(application: Application) : AndroidViewModel(application
     private fun commitState(newState: GameSaveState) {
         _state.value = newState
         viewModelScope.launch {
-            repository.saveState(newState)
+            runCatching { repository.saveState(newState) }.onFailure {
+                showBanner("⚠️ 데이터 저장에 실패했습니다. 저장 공간을 확인해 주세요.")
+            }
         }
     }
 }

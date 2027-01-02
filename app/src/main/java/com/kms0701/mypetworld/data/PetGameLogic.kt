@@ -487,7 +487,10 @@ object PetGameLogic {
         fruitScore: Int? = null,
         dodgeScore: Int? = null,
         memoryMoves: Int? = null,
+        memoryCleared: Boolean = false,
         numberGuessWon: Boolean = false,
+        numberBestRound: Int = 0,
+        gameKind: com.kms0701.mypetworld.model.MiniGameKind? = null,
         sessionId: String? = null
     ): ActionResult {
         // Prevent duplicate reward claims for any recent mini-game session
@@ -495,22 +498,31 @@ object PetGameLogic {
             return ActionResult(state, message = "이미 보상을 받은 게임 기록입니다.")
         }
 
-        val cappedCoins = coinsEarned.coerceIn(0, MINI_GAME_MAX_COINS_PER_RUN)
-        val cappedExp = expEarned.coerceIn(0, MINI_GAME_MAX_EXP_PER_RUN)
+        val pet = state.activePet
+        val focusBonusMult = if (gameKind == com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS && pet != null) {
+            1.0 + (pet.numberRewardBonusPercent / 100.0)
+        } else 1.0
+
+        val cappedCoins = (coinsEarned * focusBonusMult).toInt().coerceIn(0, MINI_GAME_MAX_COINS_PER_RUN)
+        val cappedExp = (expEarned * focusBonusMult).toInt().coerceIn(0, MINI_GAME_MAX_EXP_PER_RUN)
         val nextSessions = if (!sessionId.isNullOrBlank()) {
             (state.claimedMiniGameSessionIds + sessionId).takeLast(MAX_TRACKED_SESSIONS)
         } else {
             state.claimedMiniGameSessionIds
         }
 
-        val pet = state.activePet
         val baseNext = state.copy(
             bestFruitScore = if (fruitScore != null) maxOf(state.bestFruitScore, fruitScore) else state.bestFruitScore,
             bestDodgeScore = if (dodgeScore != null) maxOf(state.bestDodgeScore, dodgeScore) else state.bestDodgeScore,
             bestMemoryMoves = if (memoryMoves != null && memoryMoves > 0) {
                 if (state.bestMemoryMoves == 0) memoryMoves else minOf(state.bestMemoryMoves, memoryMoves)
             } else state.bestMemoryMoves,
+            memoryClears = if (memoryCleared) state.memoryClears + 1 else state.memoryClears,
             numberGuessWins = if (numberGuessWon) state.numberGuessWins + 1 else state.numberGuessWins,
+            bestNumberRound = maxOf(state.bestNumberRound, numberBestRound),
+            totalMiniGamesPlayed = state.totalMiniGamesPlayed + 1,
+            totalMiniGameCoinsEarned = state.totalMiniGameCoinsEarned + cappedCoins,
+            totalMiniGameExpEarned = state.totalMiniGameExpEarned + cappedExp,
             missionGameCount = state.missionGameCount + 1,
             claimedMiniGameSessionIds = nextSessions
         )
@@ -519,19 +531,69 @@ object PetGameLogic {
             return ActionResult(baseNext.copy(coins = baseNext.coins + cappedCoins), coinsEarned = cappedCoins)
         }
 
+        val statGain = 4
+        val (nextInt, nextFocus, nextAgi, nextStam, statNote) = when (gameKind) {
+            com.kms0701.mypetworld.model.MiniGameKind.MEMORY ->
+                StatTuple(clampStat(pet.intelligence + statGain), pet.focus, pet.agility, pet.stamina, "🧠지능+$statGain")
+            com.kms0701.mypetworld.model.MiniGameKind.NUMBER_GUESS ->
+                StatTuple(pet.intelligence, clampStat(pet.focus + statGain), pet.agility, pet.stamina, "🎯집중력+$statGain")
+            com.kms0701.mypetworld.model.MiniGameKind.FRUIT_CATCH ->
+                StatTuple(pet.intelligence, pet.focus, clampStat(pet.agility + statGain), pet.stamina, "⚡민첩성+$statGain")
+            com.kms0701.mypetworld.model.MiniGameKind.OBSTACLE_DODGE ->
+                StatTuple(pet.intelligence, pet.focus, pet.agility, clampStat(pet.stamina + statGain), "💪체력+$statGain")
+            null ->
+                StatTuple(pet.intelligence, pet.focus, pet.agility, pet.stamina, "")
+        }
+
         val playedPet = pet.copy(
             happiness = clampStat(pet.happiness + 12),
             energy = clampStat(pet.energy - 6),
             hunger = clampStat(pet.hunger - 5),
+            intelligence = nextInt,
+            focus = nextFocus,
+            agility = nextAgi,
+            stamina = nextStam,
             isSleeping = false
         )
+        val msg = if (statNote.isNotEmpty()) "🎉 보상 획득! ($statNote)" else "🎉 미니게임 보상 획득!"
         return applyProgressWithBoostAndMilestones(
             state = baseNext,
             basePet = playedPet,
             baseExpGain = cappedExp,
             baseCoinsEarned = cappedCoins,
-            baseMessage = "🎉 미니게임 보상 획득!",
+            baseMessage = msg,
             incrementStreak = false
+        )
+    }
+
+    private data class StatTuple(
+        val intelligence: Int,
+        val focus: Int,
+        val agility: Int,
+        val stamina: Int,
+        val label: String
+    )
+
+    fun claimAchievement(state: GameSaveState, achievementId: String): ActionResult {
+        val ach = state.achievements.firstOrNull { it.id == achievementId } ?: return ActionResult(state)
+        if (!ach.unlocked || ach.claimed) {
+            return ActionResult(state, message = "아직 달성하지 않았거나 이미 수령한 업적입니다.")
+        }
+        var nextInv = state.foodInventory
+        var extraNote = ""
+        if (ach.id == "ach_champion") {
+            nextInv = addFood(nextInv, "rainbow_macaron", 2)
+            extraNote = " + 🌈 무지개 마카롱 2개"
+        }
+        val nextState = state.copy(
+            coins = state.coins + ach.rewardCoins,
+            foodInventory = nextInv,
+            claimedAchievementIds = state.claimedAchievementIds + achievementId
+        )
+        return ActionResult(
+            state = nextState,
+            coinsEarned = ach.rewardCoins,
+            message = "🎖️ 업적 달성! ${ach.emoji} ${ach.title} (🪙 +${ach.rewardCoins}$extraNote)"
         )
     }
 
